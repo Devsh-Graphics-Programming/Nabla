@@ -644,14 +644,14 @@ endif()
 
 # Vulkan
 find_package(VulkanHeaders CONFIG REQUIRED)
-target_link_libraries(Nabla PRIVATE vulkan-headers::vulkan-headers)
+target_link_libraries(Nabla INTERFACE vulkan-headers::vulkan-headers)
 
 # volk
 if (WIN32)
 	set(VOLK_STATIC_DEFINES VK_USE_PLATFORM_WIN32_KHR)
 endif()
 find_package(volk CONFIG REQUIRED)
-target_link_libraries(Nabla PRIVATE volk::volk)
+target_link_libraries(Nabla PUBLIC volk::volk)
 # volk is part of public interface headers in Nabla
 target_compile_definitions(Nabla PUBLIC $<$<PLATFORM_ID:Windows>:VK_USE_PLATFORM_WIN32_KHR>)
 
