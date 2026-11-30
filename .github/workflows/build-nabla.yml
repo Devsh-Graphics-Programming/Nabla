@@ -73,7 +73,7 @@ jobs:
       - uses: actions/cache/restore@v5
         id: cache-conan-restore
         with:
-          path: ~/.conan2
+          path: ${{ env.CONAN_HOME }}
           key: conan-windows-msvc
 
       - name: Configure
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/cache/save@v5
         id: cache-conan-save
         with:
-          path: ~/.conan2
+          path: ${{ env.CONAN_HOME }}
           key: conan-windows-msvc
 
       - name: Build and install
