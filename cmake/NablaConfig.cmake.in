@@ -61,6 +61,10 @@ function(_nbl_try_include_component _COMPONENT _TARGETS_FILE _OUT_FOUND)
 endfunction()
 
 if(_NBL_NABLA_LOAD_CORE)
+  include(CMakeFindDependencyMacro)
+
+  find_dependency(VulkanHeaders REQUIRED)
+  find_dependency(volk REQUIRED)
   _nbl_try_include_component("Core" "NablaExportTargets.cmake" _NBL_NABLA_CORE_FOUND)
   if(NOT _NBL_NABLA_CORE_FOUND)
     if(NOT _NBL_NABLA_COMPONENTS)
