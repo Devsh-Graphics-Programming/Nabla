@@ -84,3 +84,4 @@ class NablaConan(ConanFile):
 
     def package_info(self):
         self.cpp_info.set_property("cmake_find_mode", "none")
+        self.cpp_info.builddirs = ["cmake"]
