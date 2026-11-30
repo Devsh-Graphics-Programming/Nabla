@@ -67,6 +67,7 @@ class NablaConan(ConanFile):
 
     def generate(self):
         tc = CMakeToolchain(self)
+        tc.user_presets_path = False
         tc.generate()
 
         deps = CMakeConfigDeps(self)
@@ -80,3 +81,6 @@ class NablaConan(ConanFile):
     def package(self):
         cmake = CMake(self)
         cmake.install()
+
+    def package_info(self):
+        self.cpp_info.set_property("cmake_find_mode", "none")
