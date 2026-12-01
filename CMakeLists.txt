@@ -318,8 +318,7 @@ if(NBL_ENABLE_CONFIG_INSTALL)
 			COMPONENT PackageConfig
 		)
 
-		find_package(cmake-bundle-imports CONFIG REQUIRED)
-		include(cmake-bundle-imports/BundleImportedTargets)
+		include(BundleImportedTargets)
 	endif()
 endif()
 
