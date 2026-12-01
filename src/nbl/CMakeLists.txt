@@ -608,7 +608,7 @@ endif()
 
 # Imath
 find_package(Imath CONFIG REQUIRED)
-target_link_libraries(Nabla PRIVATE Imath::Imath)
+target_link_libraries(Nabla PRIVATE Imath::Imath PUBLIC "$<COMPILE_ONLY:Imath::Imath>")
 
 # GLI
 option(_NBL_COMPILE_WITH_GLI_ "Build with GLI library" ON)

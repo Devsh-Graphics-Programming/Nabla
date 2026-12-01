@@ -3,8 +3,8 @@
 # For conditions of distribution and use, see copyright notice in nabla.h.in or nabla.h
 cmake_minimum_required(VERSION 4.2.0)
 
-if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
-	set(CMAKE_POLICY_VERSION_MINIMUM 4.2 CACHE STRING "Minimum policy version for third-party projects")
+if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM OR CMAKE_POLICY_VERSION_MINIMUM VERSION_LESS 4.2)
+	set(CMAKE_POLICY_VERSION_MINIMUM 4.2)
 endif()
 
 option(NBL_ENABLE_DEBUG_3RDPARTY "Enables usage of debug build variants of 3rdparty deps" OFF)
@@ -71,13 +71,15 @@ project(Nabla
 	HOMEPAGE_URL "https://www.devsh.eu/nabla"
 	LANGUAGES CXX C
 )
-enable_language(C CXX ASM ASM_NASM)
+enable_language(C CXX ASM_NASM)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 if(MSVC)
 	enable_language(ASM_MASM)
+else()
+	enable_language(ASM)
 endif()
 
 # TODO: TO BE KILLED, keep both in one tree
@@ -86,6 +88,7 @@ option(NBL_STATIC_BUILD "" OFF) # ON for static builds, OFF for shared
 option(NBL_COMPILER_DYNAMIC_RUNTIME "" ON)
 option(NBL_SANITIZE_ADDRESS OFF)
 option(NBL_DEBUG_RTC_ENABLED "Enable Runtime Checks for Debug builds" OFF)
+set(CMAKE_MSVC_RUNTIME_CHECKS "")
 
 if(MSVC)
     add_link_options("$<$<CONFIG:Release>:/DEBUG:FULL;/OPT:REF;/OPT:ICF>")
