@@ -20,7 +20,6 @@ endif()
 
 set(CMAKE_MAP_IMPORTED_CONFIG_RELEASE Release)
 set(CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release)
-set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL ON)
 
 if(NBL_DXC_FORCE_RELEASE)
     list(APPEND CONAN_INSTALL_ARGS "-s:h=dxc/*:build_type=Release")
@@ -30,6 +29,7 @@ if(NBL_DXC_FORCE_RELEASE)
     endif()
 endif()
 
+set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL ON)
 set(CMAKE_PROJECT_TOP_LEVEL_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/cmake/conan_provider.cmake")
 
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
@@ -319,7 +319,7 @@ if(NBL_ENABLE_CONFIG_INSTALL)
 			COMPONENT PackageConfig
 		)
 
-		include(BundleImportedTargets)
+		include(cmake-bundle-imports/BundleImportedTargets)
 	endif()
 endif()
 
