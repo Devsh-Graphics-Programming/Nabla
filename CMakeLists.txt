@@ -1,10 +1,10 @@
 # Copyright (C) 2018-2025 - DevSH Graphics Programming Sp. z O.O.
 # This file is part of the "Nabla Engine".
 # For conditions of distribution and use, see copyright notice in nabla.h.in or nabla.h
-cmake_minimum_required(VERSION 3.31..4.2.0)
+cmake_minimum_required(VERSION 4.2.0)
 
 if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
-	set(CMAKE_POLICY_VERSION_MINIMUM 3.31 CACHE STRING "Minimum policy version for third-party projects")
+	set(CMAKE_POLICY_VERSION_MINIMUM 4.2 CACHE STRING "Minimum policy version for third-party projects")
 endif()
 
 option(NBL_ENABLE_DEBUG_3RDPARTY "Enables usage of debug build variants of 3rdparty deps" OFF)
@@ -20,6 +20,7 @@ endif()
 
 set(CMAKE_MAP_IMPORTED_CONFIG_RELEASE Release)
 set(CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release)
+set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL ON)
 
 if(NBL_DXC_FORCE_RELEASE)
     list(APPEND CONAN_INSTALL_ARGS "-s:h=dxc/*:build_type=Release")

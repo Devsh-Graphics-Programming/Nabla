@@ -11,7 +11,7 @@ class NablaConan(ConanFile):
     settings = "os", "arch", "compiler", "build_type"
 
     tool_requires = (
-        "cmake/[>=3.31]",
+        "cmake/[>=4.2]",
     )
 
     def layout(self):
