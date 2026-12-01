@@ -517,7 +517,7 @@ target_link_libraries(Nabla PRIVATE BZip2::BZip2)
 
 # boost
 find_package(Boost CONFIG REQUIRED)
-target_link_libraries(Nabla PRIVATE boost::boost)
+target_link_libraries(Nabla PRIVATE boost::boost PUBLIC "$<COMPILE_ONLY:Boost::headers>")
 
 get_filename_component(_BOOST_PREPROCESSOR_BR_BUNDLE_SEARCH_DIRECTORY_ "${Boost_INCLUDE_DIRS}" ABSOLUTE)
 get_filename_component(_BOOST_PREPROCESSOR_BR_OUTPUT_DIRECTORY_SOURCE_ "${CMAKE_CURRENT_BINARY_DIR}/src" ABSOLUTE)
@@ -590,7 +590,7 @@ target_link_libraries(Nabla PRIVATE PNG::PNG)
 
 # gtl
 find_package(gtl CONFIG REQUIRED)
-target_link_libraries(Nabla PRIVATE gtl::gtl)
+target_link_libraries(Nabla PUBLIC gtl::gtl)
 
 # jitify
 find_package(jitify CONFIG REQUIRED)
