@@ -60,4 +60,5 @@ target_link_libraries(NblExtMITSUBA_LOADER INTERFACE ${MITSUBA_LOADER_DEPENDENT_
 
 find_package(blake3 CONFIG REQUIRED)
 find_package(expat CONFIG REQUIRED)
-target_link_libraries(NblExtMITSUBA_LOADER PRIVATE BLAKE3::blake3 expat::expat)
+find_package(ZLIB CONFIG REQUIRED)
+target_link_libraries(NblExtMITSUBA_LOADER PRIVATE BLAKE3::blake3 expat::expat ZLIB::ZLIB)
