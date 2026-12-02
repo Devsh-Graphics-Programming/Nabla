@@ -546,7 +546,7 @@ target_link_libraries(Nabla PRIVATE ZLIB::ZLIB)
 
 # blake3
 find_package(blake3 CONFIG REQUIRED)
-target_link_libraries(Nabla PRIVATE BLAKE3::blake3)
+target_link_libraries(Nabla PRIVATE BLAKE3::blake3 PUBLIC "$<COMPILE_ONLY:BLAKE3::blake3>")
 
 # shaderc
 find_package(shaderc CONFIG REQUIRED)

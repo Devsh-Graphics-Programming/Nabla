@@ -24,9 +24,8 @@ nbl_create_ext_library_project(
 find_package(imgui CONFIG REQUIRED)
 target_link_libraries(${LIB_NAME} PUBLIC imgui::imtestengine imgui::imguizmo)
 
-find_package(blake3 CONFIG REQUIRED)
 find_package(renderdoc REQUIRED CONFIG)
-target_link_libraries(${LIB_NAME} PRIVATE BLAKE3::blake3 renderdoc::renderdoc_app)
+target_link_libraries(${LIB_NAME} PRIVATE renderdoc::renderdoc_app)
 
 add_library(Nabla::ext::ImGUI ALIAS ${LIB_NAME})
 

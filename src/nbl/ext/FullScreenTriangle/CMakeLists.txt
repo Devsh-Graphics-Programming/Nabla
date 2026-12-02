@@ -16,9 +16,8 @@ nbl_create_ext_library_project(FULL_SCREEN_TRIANGLE
     ""
 )
 
-find_package(blake3 CONFIG REQUIRED)
 find_package(renderdoc REQUIRED CONFIG)
-target_link_libraries(${LIB_NAME} PRIVATE BLAKE3::blake3 renderdoc::renderdoc_app)
+target_link_libraries(${LIB_NAME} PRIVATE renderdoc::renderdoc_app)
 
 get_filename_component(DIR "${NBL_ROOT_PATH}/include/nbl/builtin/hlsl/ext/FullScreenTriangle" ABSOLUTE)
 set(OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/auto-gen")

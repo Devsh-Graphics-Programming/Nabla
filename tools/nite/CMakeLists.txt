@@ -9,9 +9,8 @@ set(NBL_EXTRA_LIBS
 nbl_create_executable_project("" "${NBL_EXTRA_OPTIONS}" "${NBL_EXTRA_INCLUDES}" "${NBL_EXTRA_LIBS}")
 
 find_package(argparse CONFIG REQUIRED)
-find_package(blake3 CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
-target_link_libraries(${EXECUTABLE_NAME} PRIVATE argparse::argparse BLAKE3::blake3 nlohmann_json::nlohmann_json)
+target_link_libraries(${EXECUTABLE_NAME} PRIVATE argparse::argparse nlohmann_json::nlohmann_json)
 target_include_directories(${EXECUTABLE_NAME} PUBLIC 
 	"${NBL_ROOT_PATH}/examples_tests/common/include"
 )

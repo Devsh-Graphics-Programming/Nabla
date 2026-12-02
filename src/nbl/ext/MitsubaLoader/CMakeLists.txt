@@ -58,7 +58,6 @@ add_compile_definitions(XML_STATIC)
 add_dependencies(NblExtMITSUBA_LOADER ${MITSUBA_LOADER_DEPENDENTS})
 target_link_libraries(NblExtMITSUBA_LOADER INTERFACE ${MITSUBA_LOADER_DEPENDENT_LIBS})
 
-find_package(blake3 CONFIG REQUIRED)
 find_package(expat CONFIG REQUIRED)
 find_package(ZLIB CONFIG REQUIRED)
-target_link_libraries(NblExtMITSUBA_LOADER PRIVATE BLAKE3::blake3 expat::expat ZLIB::ZLIB)
+target_link_libraries(NblExtMITSUBA_LOADER PRIVATE expat::expat ZLIB::ZLIB)

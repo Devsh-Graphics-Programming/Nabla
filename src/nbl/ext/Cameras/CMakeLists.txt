@@ -23,9 +23,6 @@ nbl_create_ext_library_project(
     ""
 )
 
-find_package(blake3 CONFIG REQUIRED)
-target_link_libraries(${LIB_NAME} PRIVATE BLAKE3::blake3)
-
 # installed from src/nbl as the "Cameras" component of the Nabla package
 set_target_properties(${LIB_NAME} PROPERTIES
     EXPORT_NAME "ext::Cameras"
