@@ -671,7 +671,7 @@ target_include_directories(Nabla PRIVATE ${CMAKE_BINARY_DIR}/include)
 
 # renderdoc api
 find_package(renderdoc REQUIRED CONFIG)
-target_link_libraries(Nabla PRIVATE renderdoc::renderdoc_app)
+target_link_libraries(Nabla PUBLIC renderdoc::renderdoc_app)
 
 # nsight graphics api
 include(${CMAKE_SOURCE_DIR}/cmake/ngfx.cmake)

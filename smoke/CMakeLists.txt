@@ -32,9 +32,6 @@ target_link_libraries(smoke PRIVATE Nabla::Nabla)
 target_compile_definitions(smoke PRIVATE _AFXDLL)
 target_precompile_headers(smoke PRIVATE pch.hpp)
 
-find_package(renderdoc REQUIRED CONFIG)
-target_link_libraries(smoke PRIVATE renderdoc::renderdoc_app)
-
 set(NBL_SMOKE_FLOW "CONFIGURE_ONLY" CACHE STRING "Smoke runtime flow: MINIMALISTIC, CONFIGURE_ONLY or BUILD_ONLY")
 set_property(CACHE NBL_SMOKE_FLOW PROPERTY STRINGS MINIMALISTIC CONFIGURE_ONLY BUILD_ONLY)
 string(TOUPPER "${NBL_SMOKE_FLOW}" NBL_SMOKE_FLOW)
