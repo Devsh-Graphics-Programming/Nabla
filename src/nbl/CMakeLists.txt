@@ -419,7 +419,7 @@ endif()
 
 if(NBL_COMPILE_WITH_CUDA)
 	target_compile_definitions(Nabla PRIVATE _NBL_COMPILE_WITH_CUDA_)
-	target_link_libraries(Nabla PRIVATE cuda::cuda-toolkit PUBLIC "$<COMPILE_ONLY:cuda::cuda-toolkit>")
+	target_link_libraries(Nabla PRIVATE cuda::cuda-toolkit)
 endif()
 
 # DXC

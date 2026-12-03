@@ -133,3 +133,4 @@ jobs:
       - name: Configure CUDA interop smoke
         run: cmake -S src/nbl/ext/CUDAInterop/smoke -B smoke/cuda-interop-smoke -D "CMAKE_PREFIX_PATH=${{ github.workspace }}/smoke/build-ct/install/cmake" -D NBL_CUDA_INTEROP_SMOKE_WITH_NATIVE=ON
       - run: cmake --build smoke/cuda-interop-smoke --config ${{ matrix.config.name }}
+      - run: ctest --test-dir smoke/cuda-interop-smoke -C ${{ matrix.config.name }} --output-on-failure --no-tests=error

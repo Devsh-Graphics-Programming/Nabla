@@ -113,6 +113,9 @@ endif()
 option(NBL_COMPILE_WITH_CUDA "Build CUDA interop support?" OFF)
 
 if(NBL_COMPILE_WITH_CUDA)
+	if(CMAKE_CUDA_RUNTIME_LIBRARY STREQUAL "Static")
+		message(FATAL_ERROR "The packaged CUDA toolkit supports only the shared CUDA runtime")
+	endif()
 	find_package(cuda CONFIG REQUIRED)
 endif()
 
