@@ -17,7 +17,6 @@ jobs:
       CONAN_HOME: ${{ github.workspace }}/.conan2
       CONAN_NON_INTERACTIVE: "1"
       CUDA_VERSION: "13.2.1"
-      CUDA_CACHE_BASE: ${{ github.workspace }}/.cuda
 
     strategy:
       fail-fast: false
@@ -56,20 +55,6 @@ jobs:
             install_lavapipe: true
             github_token: ${{ github.token }}
 
-      - id: cuda
-        run: python .github/scripts/ci_cuda_toolkit.py outputs
-
-      - uses: actions/cache@v5
-        id: cuda-cache
-        with:
-          path: ${{ steps.cuda.outputs.cache_root }}
-          key: ${{ steps.cuda.outputs.cache_key }}
-          restore-keys: ${{ steps.cuda.outputs.cache_restore_key }}
-
-      - if: steps.cuda-cache.outputs.cache-hit != 'true'
-        run: python .github/scripts/ci_cuda_toolkit.py install
-      - run: python .github/scripts/ci_cuda_toolkit.py verify
-
       - uses: actions/cache/restore@v5
         id: cache-conan-restore
         with:
@@ -79,7 +64,7 @@ jobs:
       - name: Configure
         run: |
           New-Item -ItemType Directory -Force profiling | Out-Null
-          cmake --preset ci-configure-dynamic-${{ matrix.vendor }} -DCMAKE_INSTALL_PREFIX:PATH="${{ github.workspace }}/build-ct/install" -DNBL_ENABLE_DOCKER_INTEGRATION=OFF -DCONAN_HOST_PROFILE=${{ matrix.host_profile }} -DCONAN_BUILD_PROFILE=${{ matrix.build_profile }} -DCONAN_INSTALL_ARGS=--build=never -DCONAN_INSTALL_BUILD_CONFIGURATIONS=${{ matrix.config.deps }} -DCMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO=Release -DNBL_CUDA_TOOLKIT_ROOT:PATH="${{ steps.cuda.outputs.cache_root }}" --profiling-output=profiling/cmake-profiling.json --profiling-format=google-trace
+          cmake --preset ci-configure-dynamic-${{ matrix.vendor }} -DCMAKE_INSTALL_PREFIX:PATH="${{ github.workspace }}/build-ct/install" -DNBL_ENABLE_DOCKER_INTEGRATION=OFF -DCONAN_HOST_PROFILE=${{ matrix.host_profile }} -DCONAN_BUILD_PROFILE=${{ matrix.build_profile }} -DCONAN_INSTALL_ARGS=--build=never -DCONAN_INSTALL_BUILD_CONFIGURATIONS=${{ matrix.config.deps }} -DCMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO=Release --profiling-output=profiling/cmake-profiling.json --profiling-format=google-trace
 
       - uses: actions/cache/save@v5
         id: cache-conan-save
@@ -111,7 +96,7 @@ jobs:
         run: '"$env:RUNNER_TEMP/ripgrep-14.1.1-x86_64-pc-windows-msvc" >> $env:GITHUB_PATH'
       - name: Package sources
         shell: bash
-        run: MSYS_NO_PATHCONV=1 rg --files -uu -0 --path-separator=/ -g '*.{c,cc,cpp,cxx,h,hh,hpp,hxx,inc,inl,ipp,tpp,ixx}' -g '!.git/**' -g '!.conan2/**' -g '!.cuda/**' -g '!examples_tests/media/**' . | tar --null -T - -cf nabla-source.tar
+        run: MSYS_NO_PATHCONV=1 rg --files -uu -0 --path-separator=/ -g '*.{c,cc,cpp,cxx,h,hh,hpp,hxx,inc,inl,ipp,tpp,ixx}' -g '!.git/**' -g '!.conan2/**' -g '!examples_tests/media/**' . | tar --null -T - -cf nabla-source.tar
       - uses: actions/upload-artifact@v7
         with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.name }}-source", path: nabla-source.tar}
 

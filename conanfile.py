@@ -23,6 +23,7 @@ class NablaConan(ConanFile):
         self.requires("blake3/1.8.5", options={"shared": False})
         self.requires("boost/[>=1.91.0]", options={"shared": False, "magic_autolink": True, "without_test": True, "without_cobalt": True})
         self.requires("bzip2/1.0.8", options={"shared": False})
+        self.requires("cuda/13.2.1")
         self.requires("cmake-bundle-imports/1.0")
         self.requires("freetype/[>2.14.1]", options={"shared": False})
         self.requires("greg7mdp-gtl/1.2.0")

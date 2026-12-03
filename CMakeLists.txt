@@ -111,14 +111,9 @@ else()
 endif()
 
 option(NBL_COMPILE_WITH_CUDA "Build CUDA interop support?" OFF)
-set(NBL_CUDA_TOOLKIT_ROOT "" CACHE PATH "Optional CUDA Toolkit root used when NBL_COMPILE_WITH_CUDA is ON")
 
 if(NBL_COMPILE_WITH_CUDA)
-	if(NBL_CUDA_TOOLKIT_ROOT)
-		set(CUDAToolkit_ROOT "${NBL_CUDA_TOOLKIT_ROOT}")
-	endif()
-	find_package(CUDAToolkit 13.0 REQUIRED)
-	message(STATUS "CUDA version ${CUDAToolkit_VERSION} found!")
+	find_package(cuda CONFIG REQUIRED)
 endif()
 
 get_filename_component(NBL_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}" ABSOLUTE)
