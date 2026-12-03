@@ -419,7 +419,7 @@ endif()
 
 if(NBL_COMPILE_WITH_CUDA)
 	target_compile_definitions(Nabla PRIVATE _NBL_COMPILE_WITH_CUDA_)
-	target_include_directories(Nabla PRIVATE ${cuda_INCLUDE_DIRS})
+	target_include_directories(Nabla PUBLIC ${cuda_INCLUDE_DIRS})
 endif()
 
 # DXC
