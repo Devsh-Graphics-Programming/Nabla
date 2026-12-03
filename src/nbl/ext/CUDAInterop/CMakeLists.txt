@@ -16,7 +16,7 @@ if (NBL_COMPILE_WITH_CUDA)
 	add_library(${NBL_EXT_CUDA_INTEROP_LIB} INTERFACE EXCLUDE_FROM_ALL ${NBL_EXT_CUDA_INTEROP_IDE_SOURCES})
 	target_link_libraries(${NBL_EXT_CUDA_INTEROP_LIB} INTERFACE
 		Nabla
-		"$<BUILD_INTERFACE:cuda::cuda-toolkit>"
+		cuda::cuda-toolkit
 	)
 	set_target_properties(${NBL_EXT_CUDA_INTEROP_LIB} PROPERTIES EXPORT_NAME "ext::CUDAInterop")
 	add_library(Nabla::ext::CUDAInterop ALIAS ${NBL_EXT_CUDA_INTEROP_LIB})
