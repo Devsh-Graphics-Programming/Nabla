@@ -22,13 +22,19 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025]
-        config: [{name: Debug, deps: Debug}, {name: Release, deps: Release}, {name: RelWithDebInfo, deps: Release}]
+        config: [{name: Debug MD, deps: Debug}, {name: Release, deps: Release}]
         include:
           - os: windows-2025
             shell: pwsh
             vendor: msvc
             host_profile: windows-msvc195-x64-md
             build_profile: windows-msvc195-x64-md
+          - os: windows-2025
+            shell: pwsh
+            vendor: msvc
+            config: {name: Debug MDd, deps: Debug}
+            host_profile: windows-msvc195-x64-mdd
+            build_profile: windows-msvc195-x64-mdd
 
     steps:
       - uses: actions/checkout@v6
@@ -73,14 +79,14 @@ jobs:
           key: conan-windows-msvc
 
       - name: Build and install
-        run: cmake --build --preset ci-build-dynamic-${{ matrix.vendor }} --target install --config ${{ matrix.config.name }}
+        run: cmake --build --preset ci-build-dynamic-${{ matrix.vendor }} --target install --config ${{ matrix.config.deps }}
 
       - run: tar -cf nabla-install.tar build-ct/install && tar -cf nabla-profiling.tar profiling
 
       - uses: actions/upload-artifact@v7
-        with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.name }}-install", path: nabla-install.tar, compression-level: 0}
+        with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.deps }}-install", path: nabla-install.tar, compression-level: 0}
       - uses: actions/upload-artifact@v7
-        with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.name }}-profiling", path: nabla-profiling.tar}
+        with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.deps }}-profiling", path: nabla-profiling.tar}
 
       - uses: actions/cache@v5
         if: runner.os == 'Windows'
@@ -98,7 +104,7 @@ jobs:
         shell: bash
         run: MSYS_NO_PATHCONV=1 rg --files -uu -0 --path-separator=/ -g '*.{c,cc,cpp,cxx,h,hh,hpp,hxx,inc,inl,ipp,tpp,ixx}' -g '!.git/**' -g '!.conan2/**' -g '!examples_tests/media/**' . | tar --null -T - -cf nabla-source.tar
       - uses: actions/upload-artifact@v7
-        with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.name }}-source", path: nabla-source.tar}
+        with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.deps }}-source", path: nabla-source.tar}
 
       - name: Install NSC runtime bundle
         if: runner.os == 'Windows' && matrix.config.name == 'Release'
@@ -120,17 +126,17 @@ jobs:
         with: {name: nsc-windows-x64-release-manifests, path: build-ct/nsc-release/nsc-windows-x64-release-manifests.zip, if-no-files-found: error}
 
       - name: Build examples
-        run: cmake --build --preset ci-build-dynamic-${{ matrix.vendor }} --target examples_tests/all --config ${{ matrix.config.name }} -- -k 0
+        run: cmake --build --preset ci-build-dynamic-${{ matrix.vendor }} --target examples_tests/all --config ${{ matrix.config.deps }} -- -k 0
 
       - name: Install examples
-        run: cmake --install build-ct/examples_tests --prefix build-ct/install --config ${{ matrix.config.name }}
+        run: cmake --install build-ct/examples_tests --prefix build-ct/install --config ${{ matrix.config.deps }}
 
       - run: tar -xf nabla-install.tar -C smoke
-      - run: cmake -D FLOW=MINIMALISTIC -D CONFIG=${{ matrix.config.name }} -P smoke/RunSmokeFlow.cmake
-      - run: cmake -D FLOW=CONFIGURE_ONLY -D CONFIG=${{ matrix.config.name }} -P smoke/RunSmokeFlow.cmake
-      - run: cmake -D FLOW=BUILD_ONLY -D CONFIG=${{ matrix.config.name }} -P smoke/RunSmokeFlow.cmake
+      - run: cmake -D FLOW=MINIMALISTIC -D CONFIG=${{ matrix.config.deps }} -P smoke/RunSmokeFlow.cmake
+      - run: cmake -D FLOW=CONFIGURE_ONLY -D CONFIG=${{ matrix.config.deps }} -P smoke/RunSmokeFlow.cmake
+      - run: cmake -D FLOW=BUILD_ONLY -D CONFIG=${{ matrix.config.deps }} -P smoke/RunSmokeFlow.cmake
 
       - name: Configure CUDA interop smoke
         run: cmake -S src/nbl/ext/CUDAInterop/smoke -B smoke/cuda-interop-smoke -D "CMAKE_PREFIX_PATH=${{ github.workspace }}/smoke/build-ct/install/cmake" -D NBL_CUDA_INTEROP_SMOKE_WITH_NATIVE=ON
-      - run: cmake --build smoke/cuda-interop-smoke --config ${{ matrix.config.name }}
-      - run: ctest --test-dir smoke/cuda-interop-smoke -C ${{ matrix.config.name }} --output-on-failure --no-tests=error
+      - run: cmake --build smoke/cuda-interop-smoke --config ${{ matrix.config.deps }}
+      - run: ctest --test-dir smoke/cuda-interop-smoke -C ${{ matrix.config.deps }} --output-on-failure --no-tests=error
