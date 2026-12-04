@@ -12,6 +12,9 @@ if(NOT TARGET Nabla::Nabla)
 	find_package(Nabla REQUIRED CONFIG COMPONENTS ${_NBL_CUDA_INTEROP_SMOKE_COMPONENTS})
 endif()
 
+get_target_property(nabla_rt Nabla::Nabla MSVC_RUNTIME_LIBRARY)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "${nabla_rt}")
+
 enable_testing()
 
 function(nbl_add_cuda_interop_smoke TARGET_NAME SOURCE_FILE)
