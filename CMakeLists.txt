@@ -117,6 +117,7 @@ if(NBL_COMPILE_WITH_CUDA)
 		message(FATAL_ERROR "The packaged CUDA toolkit supports only the shared CUDA runtime")
 	endif()
 	find_package(cuda CONFIG REQUIRED)
+	set(CUDAToolkit_ROOT "${cuda_INCLUDE_DIRS}/..")
 endif()
 
 get_filename_component(NBL_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}" ABSOLUTE)
