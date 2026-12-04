@@ -29,12 +29,16 @@ jobs:
             vendor: msvc
             host_profile: windows-msvc195-x64-md
             build_profile: windows-msvc195-x64-md
+            debug_3rdparty: OFF
+            conan_cache_key: conan-windows-msvc
           - os: windows-2025
             shell: pwsh
             vendor: msvc
             config: {name: Debug MDd, deps: Debug}
             host_profile: windows-msvc195-x64-mdd
             build_profile: windows-msvc195-x64-mdd
+            debug_3rdparty: ON
+            conan_cache_key: conan-windows-msvc-mdd
 
     steps:
       - uses: actions/checkout@v6
@@ -65,18 +69,18 @@ jobs:
         id: cache-conan-restore
         with:
           path: ${{ env.CONAN_HOME }}
-          key: conan-windows-msvc
+          key: ${{ matrix.conan_cache_key }}
 
       - name: Configure
         run: |
           New-Item -ItemType Directory -Force profiling | Out-Null
-          cmake --preset ci-configure-dynamic-${{ matrix.vendor }} -DCMAKE_INSTALL_PREFIX:PATH="${{ github.workspace }}/build-ct/install" -DNBL_ENABLE_DOCKER_INTEGRATION=OFF -DCONAN_HOST_PROFILE=${{ matrix.host_profile }} -DCONAN_BUILD_PROFILE=${{ matrix.build_profile }} -DCONAN_INSTALL_ARGS=--build=never -DCONAN_INSTALL_BUILD_CONFIGURATIONS=${{ matrix.config.deps }} -DCMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO=Release --profiling-output=profiling/cmake-profiling.json --profiling-format=google-trace
+          cmake --preset ci-configure-dynamic-${{ matrix.vendor }} -DCMAKE_INSTALL_PREFIX:PATH="${{ github.workspace }}/build-ct/install" -DNBL_ENABLE_DOCKER_INTEGRATION=OFF -DCONAN_HOST_PROFILE=${{ matrix.host_profile }} -DCONAN_BUILD_PROFILE=${{ matrix.build_profile }} -DCONAN_INSTALL_ARGS=--build=never -DCONAN_INSTALL_BUILD_CONFIGURATIONS=${{ matrix.config.deps }} -DCMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO=Release -DNBL_debug_3rdparty=${{ matrix.debug_3rdparty }} --profiling-output=profiling/cmake-profiling.json --profiling-format=google-trace
 
       - uses: actions/cache/save@v5
         id: cache-conan-save
         with:
           path: ${{ env.CONAN_HOME }}
-          key: conan-windows-msvc
+          key: ${{ matrix.conan_cache_key }}
 
       - name: Build and install
         run: cmake --build --preset ci-build-dynamic-${{ matrix.vendor }} --target install --config ${{ matrix.config.deps }}
