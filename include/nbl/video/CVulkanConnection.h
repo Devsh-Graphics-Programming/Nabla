@@ -8,7 +8,8 @@
 #   include "nbl/ui/IWindowWin32.h"
 #endif
 
-#include <volk/volk.h>
+#define VK_NO_PROTOTYPES
+#include <vulkan/vulkan.h>
 
 namespace nbl::video
 {

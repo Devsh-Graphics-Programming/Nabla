@@ -95,4 +95,21 @@
     #define NBL_API2
 #endif
 
+#if defined(_MSC_VER) && defined(__cplusplus) && !defined(__HLSL_VERSION)
+#include <yvals_core.h>
+#if !defined(NBL_ABI_DYNAMIC_CRT) || !defined(NBL_ABI_DEBUG_CRT)
+#error "Nabla ABI metadata missing: link Nabla::Nabla"
+#else
+#if defined(_DLL) != NBL_ABI_DYNAMIC_CRT
+#error "Nabla ABI mismatch: static/dynamic CRT differs from the package"
+#endif
+#if defined(_DEBUG) != NBL_ABI_DEBUG_CRT
+#error "Nabla ABI mismatch: debug/release CRT differs from the package"
+#endif
+#if _ITERATOR_DEBUG_LEVEL != (2 * NBL_ABI_DEBUG_CRT)
+#error "Nabla ABI mismatch: _ITERATOR_DEBUG_LEVEL differs from the package"
+#endif
+#endif
+#endif
+
 #endif // __NBL_BUILD_CONFIG_OPTIONS_H_INCLUDED__

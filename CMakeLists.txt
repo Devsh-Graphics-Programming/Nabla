@@ -1,11 +1,46 @@
 # Copyright (C) 2018-2025 - DevSH Graphics Programming Sp. z O.O.
 # This file is part of the "Nabla Engine".
 # For conditions of distribution and use, see copyright notice in nabla.h.in or nabla.h
-cmake_minimum_required(VERSION 3.31..4.2.0)
+cmake_minimum_required(VERSION 4.2.0)
 
-if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
-	set(CMAKE_POLICY_VERSION_MINIMUM 3.31 CACHE STRING "Minimum policy version for third-party projects")
+if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM OR CMAKE_POLICY_VERSION_MINIMUM VERSION_LESS 4.2)
+	set(CMAKE_POLICY_VERSION_MINIMUM 4.2)
 endif()
+
+option(NBL_ENABLE_DEBUG_3RDPARTY "Enables usage of debug build variants of 3rdparty deps" OFF)
+option(NBL_DXC_FORCE_RELEASE "Forces Nabla to always use release build of DXC" OFF)
+
+if(NBL_ENABLE_DEBUG_3RDPARTY)
+    set(CONAN_INSTALL_BUILD_CONFIGURATIONS "Debug;Release" CACHE STRING "" FORCE)
+    set(CMAKE_MAP_IMPORTED_CONFIG_DEBUG Debug)
+else()
+    set(CONAN_INSTALL_BUILD_CONFIGURATIONS "Release" CACHE STRING "" FORCE)
+    set(CMAKE_MAP_IMPORTED_CONFIG_DEBUG Release)
+endif()
+
+set(CMAKE_MAP_IMPORTED_CONFIG_RELEASE Release)
+set(CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release)
+
+if(NBL_DXC_FORCE_RELEASE)
+    list(APPEND CONAN_INSTALL_ARGS "-s:h=dxc/*:build_type=Release")
+
+    if(MSVC)
+        list(APPEND CONAN_INSTALL_ARGS "-s:h=dxc/*:compiler.runtime_type=Release")
+    endif()
+endif()
+
+set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL ON)
+set(CMAKE_PROJECT_TOP_LEVEL_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/cmake/conan_provider.cmake")
+
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+if(NBL_ENABLE_DEBUG_3RDPARTY)
+    string(APPEND CMAKE_MSVC_RUNTIME_LIBRARY "$<$<CONFIG:Debug>:Debug>")
+endif()
+if(NBL_COMPILER_DYNAMIC_RUNTIME)
+    string(APPEND CMAKE_MSVC_RUNTIME_LIBRARY DLL)
+endif()
+
+set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT ProgramDatabase)
 
 # TODO: Yas - once we deploy 4.x we will fire `cmake_policy(VERSION <min>[...<max>])` instead of manually picking policies
 # https://cmake.org/cmake/help/latest/command/cmake_minimum_required.html#policy-version
@@ -36,13 +71,15 @@ project(Nabla
 	HOMEPAGE_URL "https://www.devsh.eu/nabla"
 	LANGUAGES CXX C
 )
-enable_language(C CXX ASM ASM_NASM)
+enable_language(C CXX ASM_NASM)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 if(MSVC)
 	enable_language(ASM_MASM)
+else()
+	enable_language(ASM)
 endif()
 
 # TODO: TO BE KILLED, keep both in one tree
@@ -51,8 +88,11 @@ option(NBL_STATIC_BUILD "" OFF) # ON for static builds, OFF for shared
 option(NBL_COMPILER_DYNAMIC_RUNTIME "" ON)
 option(NBL_SANITIZE_ADDRESS OFF)
 option(NBL_DEBUG_RTC_ENABLED "Enable Runtime Checks for Debug builds" OFF)
+set(CMAKE_MSVC_RUNTIME_CHECKS "")
 
-set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT $<$<CONFIG:Debug,RelWithDebInfo>:ProgramDatabase>) # ignored on non xMSVC-ABI targets
+if(MSVC)
+    add_link_options("$<$<CONFIG:Release>:/DEBUG:FULL;/OPT:REF;/OPT:ICF>")
+endif()
 
 if(NBL_STATIC_BUILD)
 	message(STATUS "Static Nabla build enabled!")
@@ -71,21 +111,20 @@ else()
 endif()
 
 option(NBL_COMPILE_WITH_CUDA "Build CUDA interop support?" OFF)
-set(NBL_CUDA_TOOLKIT_ROOT "" CACHE PATH "Optional CUDA Toolkit root used when NBL_COMPILE_WITH_CUDA is ON")
 
 if(NBL_COMPILE_WITH_CUDA)
-	if(NBL_CUDA_TOOLKIT_ROOT)
-		set(CUDAToolkit_ROOT "${NBL_CUDA_TOOLKIT_ROOT}")
+	if(CMAKE_CUDA_RUNTIME_LIBRARY STREQUAL "Static")
+		message(FATAL_ERROR "The packaged CUDA toolkit supports only the shared CUDA runtime")
 	endif()
-	find_package(CUDAToolkit 13.0 REQUIRED)
-	message(STATUS "CUDA version ${CUDAToolkit_VERSION} found!")
+	find_package(cuda CONFIG REQUIRED)
+	set(CUDAToolkit_ROOT "${cuda_INCLUDE_DIRS}/..")
 endif()
 
 get_filename_component(NBL_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}" ABSOLUTE)
 get_filename_component(NBL_ROOT_PATH_BINARY "${CMAKE_CURRENT_BINARY_DIR}" ABSOLUTE)
 get_filename_component(NBL_PYTHON_MODULE_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/tests" ABSOLUTE)
 set(NBL_BUILTIN_RESOURCES_DIRECTORY_PATH "${NBL_ROOT_PATH}/include/nbl/builtin")
-set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${NBL_ROOT_PATH}/cmake" CACHE PATH "")
+list(APPEND CMAKE_MODULE_PATH "${NBL_ROOT_PATH}/cmake")
 get_property(NBL_IS_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 
 include(common)
@@ -126,49 +165,6 @@ set(LLVM_USE_CRT_RELEASE MT CACHE STRING "Nabla developer note: No idea what sub
 
 if(NOT CMAKE_BUILD_TYPE)
 	set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type: Debug or Release" FORCE)
-endif()
-
-option(NBL_MEMORY_CONSUMPTION_CHECK_SKIP "Turn it ON to bypass memory consumption test given _NBL_JOBS_AMOUNT_. Be aware you are doing it on your own risk of potential build failures!" ON)
-option(NBL_JOBS_OVERRIDE "Override jobs with safe bias if required to respect currently available memory" OFF)
-
-include(ProcessorCount)
-
-if(NOT DEFINED _NBL_JOBS_AMOUNT_)
-	if(NOT "$ENV{_NBL_JOBS_AMOUNT_}" STREQUAL "")
-		set(_NBL_JOBS_AMOUNT_ "$ENV{_NBL_JOBS_AMOUNT_}")
-	else()
-		ProcessorCount(_NBL_JOBS_AMOUNT_)
-		if(_NBL_JOBS_AMOUNT_ EQUAL 0)
-			set(_NBL_JOBS_AMOUNT_ 1)
-		endif()
-	endif()
-endif()
-
-cmake_host_system_information(RESULT _NBL_TOTAL_PHYSICAL_MEMORY_ QUERY TOTAL_PHYSICAL_MEMORY) # MB
-cmake_host_system_information(RESULT _NBL_AVAILABLE_PHYSICAL_MEMORY_ QUERY AVAILABLE_PHYSICAL_MEMORY) # MB
-
-if(NBL_JOBS_OVERRIDE)
-	math(EXPR _CI_NBL_JOBS_AMOUNT_ "(${_NBL_AVAILABLE_PHYSICAL_MEMORY_} - 512)/(2*1024)") # override with safe bias, respect memory and don't take more then max processors we have
-	if(_CI_NBL_JOBS_AMOUNT_ LESS _NBL_JOBS_AMOUNT_)
-		message(WARNING "Overriding _NBL_JOBS_AMOUNT_: \"${_NBL_JOBS_AMOUNT_}\" with \"${_CI_NBL_JOBS_AMOUNT_}\"")
-	
-		set(_NBL_JOBS_AMOUNT_ "${_CI_NBL_JOBS_AMOUNT_}")
-	endif()
-endif()
-
-message(STATUS "_NBL_JOBS_AMOUNT_: \"${_NBL_JOBS_AMOUNT_}\"")
-
-math(EXPR _NBL_DEBUG_MEMORY_CONSUPTION_WITH_ALL_JOBS_ "${_NBL_JOBS_AMOUNT_}*2*1024") # MB
-math(EXPR _NBL_CURRENTLY_USED_PHYSICAL_MEMORY_ "${_NBL_TOTAL_PHYSICAL_MEMORY_}-${_NBL_AVAILABLE_PHYSICAL_MEMORY_}") # MB
-
-if(_NBL_AVAILABLE_PHYSICAL_MEMORY_ LESS_EQUAL _NBL_DEBUG_MEMORY_CONSUPTION_WITH_ALL_JOBS_) # TODO: we may also add Release and RWDI checks as well
-	if(NBL_MEMORY_CONSUMPTION_CHECK_SKIP)
-		set(_NBL_CMAKE_STATUS_ WARNING)
-	else()
-		set(_NBL_CMAKE_STATUS_ FATAL_ERROR)
-	endif()
-
-	message(${_NBL_CMAKE_STATUS_} "Memory consumption issue detected! To protect you from compile and linker errors, please read this message.\n\nYour total physical memory is ${_NBL_TOTAL_PHYSICAL_MEMORY_} MBs, your OS is currently using ${_NBL_CURRENTLY_USED_PHYSICAL_MEMORY_} MBs and consumption of your memory with requested ${_NBL_JOBS_AMOUNT_} jobs in Debug configuration may be around ${_NBL_DEBUG_MEMORY_CONSUPTION_WITH_ALL_JOBS_} MBs. Please override '_NBL_JOBS_AMOUNT_' variable by setting it as cache variable and lower the jobs! If you want to continue anyway, please define 'NBL_MEMORY_CONSUMPTION_CHECK_SKIP' but be aware - you are doing it on your own risk of possible build failures.")
 endif()
 
 include(adjust/flags)
@@ -258,16 +254,11 @@ if (NBL_ENABLE_DOCKER_INTEGRATION)
 	message(STATUS "Default docker network: \"${DNT_NETWORK_NAME}\"")
 endif()
 
-set(THIRD_PARTY_SOURCE_DIR "${PROJECT_SOURCE_DIR}/3rdparty")
-set(THIRD_PARTY_BINARY_DIR "${PROJECT_BINARY_DIR}/3rdparty")
-
 set(NBL_MEDIA_DIRECTORY "${PROJECT_SOURCE_DIR}/examples_tests/media")
 get_filename_component(NBL_MEDIA_DIRECTORY_ABS "${NBL_MEDIA_DIRECTORY}" ABSOLUTE)
 
 include(submodules/update)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
-
-add_subdirectory(${THIRD_PARTY_SOURCE_DIR})
 
 add_subdirectory(src/nbl)
 add_subdirectory("${NBL_PYTHON_MODULE_ROOT_PATH}" tests) # Python Framework
@@ -287,7 +278,7 @@ add_subdirectory(artifacts)
 option(NBL_CPACK_INCLUDE_EXAMPLES "CPack with examples and media" ON)
 include(cpack/package)
 include(build/info)
-export(TARGETS ${_NBL_3RDPARTY_TARGETS_} Nabla NAMESPACE Nabla:: APPEND FILE ${NBL_ROOT_PATH_BINARY}/NablaExport.cmake)
+export(TARGETS Nabla NAMESPACE Nabla:: APPEND FILE ${NBL_ROOT_PATH_BINARY}/NablaExport.cmake)
 
 if(NBL_ENABLE_CONFIG_INSTALL)
 	if(NBL_STATIC_BUILD)
@@ -329,6 +320,8 @@ if(NBL_ENABLE_CONFIG_INSTALL)
 			DESTINATION cmake
 			COMPONENT PackageConfig
 		)
+
+		include(cmake-bundle-imports/BundleImportedTargets)
 	endif()
 endif()
 
