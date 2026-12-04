@@ -857,6 +857,19 @@ target_compile_definitions(Nabla INTERFACE
 	"$<INSTALL_INTERFACE:NBL_RELOCATABLE_PACKAGE>"
 )
 
+if(MSVC)
+    get_target_property(_nbl_crt Nabla MSVC_RUNTIME_LIBRARY)
+    set_property(TARGET Nabla PROPERTY
+        INTERFACE_NBL_MSVC_RUNTIME_LIBRARY "${_nbl_crt}")
+    set_property(TARGET Nabla APPEND PROPERTY
+        COMPATIBLE_INTERFACE_STRING NBL_MSVC_RUNTIME_LIBRARY)
+
+    set(_nbl_crt "$<GENEX_EVAL:${_nbl_crt}>")
+    target_compile_definitions(Nabla PUBLIC
+        "NBL_ABI_DYNAMIC_CRT=$<IN_LIST:${_nbl_crt},MultiThreadedDLL;MultiThreadedDebugDLL>"
+        "NBL_ABI_DEBUG_CRT=$<IN_LIST:${_nbl_crt},MultiThreadedDebug;MultiThreadedDebugDLL>")
+endif()
+
 if(NBL_STATIC_BUILD)
 	# install dependencies, they are required only for static Nabla builds
 	nbl_install_lib(GenericCodeGen)
