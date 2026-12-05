@@ -8,9 +8,7 @@
 #include <nbl/builtin/hlsl/tgmath.hlsl>
 #include <nbl/builtin/hlsl/cpp_compat.hlsl>
 #include <nbl/builtin/hlsl/math/functions.hlsl>
-#include <nbl/builtin/hlsl/shapes/spherical_triangle.hlsl>
 #include <nbl/builtin/hlsl/sampling/concepts.hlsl>
-#include <nbl/builtin/hlsl/utility.hlsl>
 
 namespace nbl
 {
@@ -28,11 +26,11 @@ namespace sampling
 NBL_CONCEPT_BEGIN(1)
 #define origin NBL_CONCEPT_PARAM_T NBL_CONCEPT_PARAM_0
 NBL_CONCEPT_END(
-  ((NBL_CONCEPT_REQ_TYPE_ALIAS_CONCEPT)(concepts::BijectiveSampler, T))
+  ((NBL_CONCEPT_REQ_TYPE_ALIAS_CONCEPT)(concepts::BackwardTractableSampler, T))
   ((NBL_CONCEPT_REQ_TYPE)(T::scalar_type))
   ((NBL_CONCEPT_REQ_EXPR_RET_TYPE)((uint32_t(T::VertexCount)), ::nbl::hlsl::is_same_v, uint32_t))
   // TODO(kevin): I want create to accept vector<typename T::scalar_type, 3>[3], but haven't figure it out yet how to make array works with nabla concept 
-  // ((NBL_CONCEPT_REQ_EXPR_RET_TYPE)((T::create(vertices, origin)), ::nbl::hlsl::is_same_v, T))
+  // ((NBL_CONCEPT_REQ_EXPR_RET_TYPE)((T::createInTangentSpace(vertices)), ::nbl::hlsl::is_same_v, T))
 );
 #undef origin
 
@@ -100,8 +98,7 @@ struct LTCMapping
         vector3_type ltcVertices[VertexCount];
         for (uint32_t i = 0; i < VertexCount; i++)
             ltcVertices[i] = hlsl::mul(retval.worldToLtc, vertices[i] - origin);
-        retval.sphericalSampler = triangle_sampler::create(ltcVertices, hlsl::promote<vector3_type>(
-        0.0));
+        retval.sphericalSampler = triangle_sampler::createInTangentSpace(ltcVertices);
         return retval;
     }
 
