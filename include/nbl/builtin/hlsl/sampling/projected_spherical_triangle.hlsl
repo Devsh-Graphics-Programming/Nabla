@@ -45,6 +45,8 @@ struct ProjectedSphericalTriangle
     using density_type = scalar_type;
     using weight_type = density_type;
 
+    NBL_CONSTEXPR_STATIC_INLINE uint32_t VertexCount = 3;
+
     struct cache_type
     {
         scalar_type abs_cos_theta;
@@ -58,18 +60,22 @@ struct ProjectedSphericalTriangle
     static ProjectedSphericalTriangle<T,UsePdfAsWeight> create(NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type _receiverNormal, const bool _receiverWasBSDF)
     {
         ProjectedSphericalTriangle<T,UsePdfAsWeight> retval;
-       retval.sphtri = SphericalTriangle<T, UsePdfAsWeight>::create(shape);
-        retval.receiverNormal = _receiverNormal;
-        retval.receiverWasBSDF = _receiverWasBSDF;
+        retval.sphtri = SphericalTriangle<T, UsePdfAsWeight>::create(shape);
 
         const scalar_type minimumProjSolidAngle = 0.0;
         matrix<T, 3, 3> m = matrix<T, 3, 3>(shape.vertices[0], shape.vertices[1], shape.vertices[2]);
         const vector3_type bxdfPdfAtVertex = math::conditionalAbsOrMax(_receiverWasBSDF, hlsl::mul(m, _receiverNormal), hlsl::promote<vector3_type>(minimumProjSolidAngle));
         retval.bilinearPatch = Bilinear<scalar_type>::create(bxdfPdfAtVertex.yyxz);
-
-        const scalar_type projSA = shape.projectedSolidAngle(_receiverNormal);
-        retval.rcpProjSolidAngle = projSA > scalar_type(0.0) ? scalar_type(1.0) / projSA : scalar_type(0.0);
+        
         return retval;
+    }
+
+    static ProjectedSphericalTriangle<T,UsePdfAsWeight> createInTangentSpace(const vector3_type vertices[VertexCount])
+    {
+        const vector3_type origin = vector3_type(0, 0, 0);
+        const vector3_type normal = vector3_type(0, 0, 1);
+        shapes::SphericalTriangle<scalar_type> tri = shapes::SphericalTriangle<scalar_type>::create(vertices, origin);
+        return create(tri, normal, false);
     }
 
     codomain_type generate(const domain_type u, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
@@ -91,7 +97,7 @@ struct ProjectedSphericalTriangle
     {
         if (UsePdfAsWeight)
             return forwardPdf(u, cache);
-        return cache.abs_cos_theta * rcpProjSolidAngle;
+        return sphtri.rcpSolidAngle;
     }
 
     density_type backwardPdf(const codomain_type L) NBL_CONST_MEMBER_FUNC
@@ -100,20 +106,21 @@ struct ProjectedSphericalTriangle
         return sphtri.rcpSolidAngle * bilinearPatch.backwardPdf(u);
     }
 
+    
+    template<typename C=bool_constant<UsePdfAsWeight> NBL_FUNC_REQUIRES(C::value && UsePdfAsWeight)
     weight_type backwardWeight(const codomain_type L) NBL_CONST_MEMBER_FUNC
     {
-        NBL_IF_CONSTEXPR(UsePdfAsWeight)
-            return backwardPdf(L);
-        const scalar_type minimumProjSolidAngle = 0.0;
-        const scalar_type abs_cos_theta = math::conditionalAbsOrMax(receiverWasBSDF, hlsl::dot(receiverNormal, L), minimumProjSolidAngle);
-        return abs_cos_theta * rcpProjSolidAngle;
+        return backwardPdf(L);
+    }
+
+    template<typename C=bool_constant<!UsePdfAsWeight> NBL_FUNC_REQUIRES(C::value && !UsePdfAsWeight)
+    weight_type backwardWeight(const codomain_type L) NBL_CONST_MEMBER_FUNC
+    {
+        return sphtri.rcpSolidAngle;
     }
 
     sampling::SphericalTriangle<T, UsePdfAsWeight> sphtri;
     Bilinear<scalar_type> bilinearPatch;
-    scalar_type rcpProjSolidAngle;
-    vector3_type receiverNormal;
-    bool receiverWasBSDF;
 };
 
 } // namespace sampling
