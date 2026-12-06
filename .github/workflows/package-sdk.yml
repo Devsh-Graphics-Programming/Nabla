@@ -23,6 +23,13 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RUN_ID: ${{ inputs.run_id }}
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            cmake/NablaSDK.cmake.in
+            .github/scripts/generate-sdk.cmake
+          sparse-checkout-cone-mode: false
+
       - name: Verify source build
         run: |
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
@@ -54,7 +61,13 @@ jobs:
               if (( ${#examples[@]} )); then zip -qr "$output-examples.zip" "${examples[@]}"; fi
             )
           done
-          (cd sdk && sha256sum ./*.zip > SHA256SUMS.txt)
+
+      - name: Generate SDK module
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          cmake -DSDK_DIR="$GITHUB_WORKSPACE/sdk" -DREPOSITORY="$GITHUB_REPOSITORY" -DRELEASE_TAG="$RELEASE_TAG" -P .github/scripts/generate-sdk.cmake
+          (cd sdk && sha256sum ./*.zip NablaSDK.cmake > SHA256SUMS.txt)
 
       - uses: actions/upload-artifact@v7
         with:
