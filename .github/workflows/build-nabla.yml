@@ -74,7 +74,7 @@ jobs:
       - name: Configure
         run: |
           New-Item -ItemType Directory -Force profiling | Out-Null
-          cmake --preset ci-configure-dynamic-${{ matrix.vendor }} -DCMAKE_INSTALL_PREFIX:PATH="${{ github.workspace }}/build-ct/install" -DNBL_ENABLE_DOCKER_INTEGRATION=OFF -DCONAN_HOST_PROFILE=${{ matrix.host_profile }} -DCONAN_BUILD_PROFILE=${{ matrix.build_profile }} -DCONAN_INSTALL_ARGS=--build=never -DCONAN_INSTALL_BUILD_CONFIGURATIONS=${{ matrix.config.deps }} -DCMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO=Release -DNBL_debug_3rdparty=${{ matrix.debug_3rdparty }} --profiling-output=profiling/cmake-profiling.json --profiling-format=google-trace
+          cmake --preset ci-configure-dynamic-${{ matrix.vendor }} -DCMAKE_INSTALL_PREFIX:PATH="${{ github.workspace }}/build-ct/install" -DNBL_ENABLE_DOCKER_INTEGRATION=OFF -DCONAN_HOST_PROFILE=${{ matrix.host_profile }} -DCONAN_BUILD_PROFILE=${{ matrix.build_profile }} -DCONAN_INSTALL_ARGS=--build=never -DCONAN_INSTALL_BUILD_CONFIGURATIONS=${{ matrix.config.deps }} -DCMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO=Release -DNBL_ENABLE_DEBUG_3RDPARTY=${{ matrix.debug_3rdparty }} --profiling-output=profiling/cmake-profiling.json --profiling-format=google-trace
 
       - uses: actions/cache/save@v5
         id: cache-conan-save
