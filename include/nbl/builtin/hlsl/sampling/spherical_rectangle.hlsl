@@ -143,6 +143,18 @@ struct SphericalRectangle
         return vector2_type((xu - r0.x), (yv - r0.y));
     }
 
+    domain_type generateInverse(const codomain_type L) NBL_CONST_MEMBER_FUNC
+    {
+        const scalar_type xu = L.x * r0.z / L.z;
+        const SphericalRectangle<T> subRect = create(r0, vector2_type(xu - r0.x, extents.y));
+        const scalar_type d_2 = xu * xu + r0.z * r0.z;
+        const scalar_type r1y = r0.y + extents.y;
+        const scalar_type h0 = r0.y * hlsl::rsqrt<scalar_type>(d_2 + r0.y * r0.y);
+        const scalar_type h1 = r1y * hlsl::rsqrt<scalar_type>(d_2 + r1y * r1y);
+        const domain_type u = domain_type(subRect.solidAngle / solidAngle, (L.y - h0) / (h1 - h0));
+        return u;
+    }
+
     density_type forwardPdf(const domain_type u, const cache_type cache) NBL_CONST_MEMBER_FUNC
     {
         return scalar_type(1.0) / solidAngle;
