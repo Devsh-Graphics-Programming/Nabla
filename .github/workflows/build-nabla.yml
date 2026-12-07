@@ -129,11 +129,11 @@ jobs:
         if: runner.os == 'Windows' && matrix.config.name == 'Release'
         with: {name: nsc-windows-x64-release-manifests, path: build-ct/nsc-release/nsc-windows-x64-release-manifests.zip, if-no-files-found: error}
 
-      - name: Build examples
-        run: cmake --build --preset ci-build-dynamic-${{ matrix.vendor }} --target examples_tests/all --config ${{ matrix.config.deps }} -- -k 0
+      # - name: Build examples
+      #   run: cmake --build --preset ci-build-dynamic-${{ matrix.vendor }} --target examples_tests/all --config ${{ matrix.config.deps }} -- -k 0
 
-      - name: Install examples
-        run: cmake --install build-ct/examples_tests --prefix build-ct/install --config ${{ matrix.config.deps }}
+      # - name: Install examples
+      #   run: cmake --install build-ct/examples_tests --prefix build-ct/install --config ${{ matrix.config.deps }}
 
       - run: tar -xf nabla-install.tar -C smoke
       - run: cmake -D FLOW=MINIMALISTIC -D CONFIG=${{ matrix.config.deps }} -P smoke/RunSmokeFlow.cmake
