@@ -95,12 +95,8 @@ configure_file("${NBL_ROOT_PATH}/include/nbl/config/BuildConfigOptions.h.in" "${
 file(GENERATE OUTPUT "${CONFIG_OUTPUT}" INPUT "${CONFIG_DIRECOTORY}/.int/BuildConfigOptions.h.conf")
 nbl_install_file_spec("${CONFIG_OUTPUT}" nbl/config)
 
-if (NBL_COMPILE_WITH_CUDA)
-	message(STATUS "Building with CUDA interop")
-	set(_NBL_COMPILE_WITH_CUDA_ ${NBL_COMPILE_WITH_CUDA})
-	if (NBL_BUILD_OPTIX)
-		set(_NBL_BUILD_OPTIX_ ${NBL_BUILD_OPTIX})
-	endif()
+if (NBL_BUILD_OPTIX)
+	set(_NBL_BUILD_OPTIX_ ${NBL_BUILD_OPTIX})
 endif()
 
 # => TODO: clean!
@@ -128,6 +124,15 @@ set(NBL_CORE_SOURCES
 	core/alloc/refctd_memory_resource.cpp
 	core/hash/blake.cpp
 )
+
+set(NBL_CUDA_INTEROP_SOURCES
+	video/CCUDADevice.cpp
+	video/CCUDAExportableMemory.cpp
+	video/CCUDAHandler.cpp
+	video/CCUDAImportedMemory.cpp
+	video/CCUDAImportedSemaphore.cpp
+)
+
 set(NBL_SYSTEM_SOURCES
 	system/DefaultFuncPtrLoader.cpp
 	system/IFileBase.cpp
@@ -292,9 +297,6 @@ set(NBL_VIDEO_SOURCES
 	video/CVulkanEvent.cpp
 	video/CSurfaceVulkan.cpp
 	
-# CUDA
-	video/CCUDAHandler.cpp
-	video/CCUDADevice.cpp
 )
 
 set(NBL_SCENE_SOURCES
@@ -313,6 +315,7 @@ set(NABLA_SRCS_COMMON
 	${NBL_VIDEO_SOURCES}
 	${NBL_SCENE_SOURCES}
 	${NBL_META_SOURCES}
+	${NBL_CUDA_INTEROP_SOURCES}
 )
 
 if(MSVC)
@@ -372,11 +375,16 @@ set_source_files_properties(${NABLA_HLSL_PUBLIC} PROPERTIES HEADER_FILE_ONLY ON)
 # // DXC compile flags
 # cmakedefine DXC_COMPILE_FLAGS "@DXC_COMPILE_FLAGS@" 		# <- never used, and if even so - should be PRIVATE
 
+foreach(_config Debug Release RelWithDebInfo)
+	string(TOUPPER "${_config}" _upper)
+	set(_NBL_INSTALLED_CONFIG_${_config} "$<STREQUAL:$<TARGET_FILE:Nabla::Nabla>,$<TARGET_PROPERTY:Nabla::Nabla,IMPORTED_LOCATION_${_upper}>>")
+endforeach()
+
 # usage requirements, shared in build & install interface
 set(PUBLIC_DEFINITIONS
 	# configs
-	$<$<CONFIG:Debug>:_NBL_DEBUG>
-	$<$<CONFIG:RelWithDebInfo>:_NBL_RELWITHDEBINFO>
+	"$<$<BUILD_INTERFACE:$<CONFIG:Debug>>$<INSTALL_INTERFACE:${_NBL_INSTALLED_CONFIG_Debug}>:_NBL_DEBUG>"
+	"$<$<BUILD_INTERFACE:$<CONFIG:RelWithDebInfo>>$<INSTALL_INTERFACE:${_NBL_INSTALLED_CONFIG_RelWithDebInfo}>:_NBL_RELWITHDEBINFO>"
 
 	# https://cmake.org/cmake/help/latest/variable/CMAKE_SYSTEM_NAME.html#system-names-known-to-cmake
 	$<$<PLATFORM_ID:Windows>:_NBL_PLATFORM_WINDOWS_>
@@ -421,6 +429,11 @@ endif()
 
 if(NBL_CPACK_NO_BUILD_DIRECTORY_MODULES)
 	target_compile_definitions(Nabla PUBLIC NBL_CPACK_NO_BUILD_DIRECTORY_MODULES)
+endif()
+
+if(NBL_COMPILE_WITH_CUDA)
+	target_compile_definitions(Nabla PRIVATE _NBL_COMPILE_WITH_CUDA_)
+	target_include_directories(Nabla PRIVATE ${CUDAToolkit_INCLUDE_DIRS})
 endif()
 
 set(INTERFACE_BUILD_DEFINITIONS
@@ -658,11 +671,6 @@ target_link_libraries(Nabla PRIVATE volk)
 # volk is part of public interface headers in Nabla
 target_compile_definitions(Nabla PUBLIC $<$<PLATFORM_ID:Windows>:VK_USE_PLATFORM_WIN32_KHR>)
 
-# CUDA
-if (NBL_COMPILE_WITH_CUDA)
-	list(APPEND PUBLIC_BUILD_INCLUDE_DIRS "${CUDAToolkit_INCLUDE_DIRS}")
-endif()
-
 list(APPEND PUBLIC_BUILD_INCLUDE_DIRS
 	# this should be PRIVATE, but things from /src (or /source) are sometimes included in things in /include and so examples have to put source dirs into theirs Include Path
 	# -> TODO
@@ -775,8 +783,11 @@ if(TARGET ngfx)
 	)
 endif()
 
-# on MSVC it won't compile without this option!
-target_compile_options(Nabla PUBLIC $<$<CXX_COMPILER_FRONTEND_VARIANT:MSVC>:/bigobj>)
+# on MSVC it won't compile without these options!
+target_compile_options(Nabla PUBLIC
+	$<$<CXX_COMPILER_FRONTEND_VARIANT:MSVC>:/bigobj>
+	$<$<CXX_COMPILER_FRONTEND_VARIANT:MSVC>:/Zc:preprocessor>
+)
 
 if(NBL_PCH)
 	target_precompile_headers(Nabla
@@ -787,27 +798,56 @@ if(NBL_PCH)
 	)
 endif()
 
-# extensions
 start_tracking_variables_for_propagation_to_parent()
 add_subdirectory(ext EXCLUDE_FROM_ALL)
 propagate_changed_variables_to_parent_scope()
+
+if(DEFINED NBL_EXT_CUDA_INTEROP_LIB AND TARGET ${NBL_EXT_CUDA_INTEROP_LIB})
+	if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD)
+		install(TARGETS ${NBL_EXT_CUDA_INTEROP_LIB}
+			EXPORT NablaCUDAInteropExportTargets
+			COMPONENT Libraries
+		)
+		install(EXPORT NablaCUDAInteropExportTargets
+			NAMESPACE Nabla::
+			DESTINATION cmake
+			COMPONENT Libraries
+		)
+	endif()
+endif()
+
+if(DEFINED NBL_EXT_CAMERAS_LIB AND TARGET ${NBL_EXT_CAMERAS_LIB})
+	if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD)
+		set_target_properties(${NBL_EXT_CAMERAS_LIB} PROPERTIES EXCLUDE_FROM_ALL OFF)
+		install(TARGETS ${NBL_EXT_CAMERAS_LIB}
+			EXPORT NablaCamerasExportTargets
+			ARCHIVE DESTINATION ${_NBL_CPACK_PACKAGE_RELATIVE_ENTRY_}/lib/nbl/ext/Cameras COMPONENT Libraries
+			PUBLIC_HEADER DESTINATION include/nbl/ext/Cameras COMPONENT Headers
+		)
+		install(EXPORT NablaCamerasExportTargets
+			NAMESPACE Nabla::
+			DESTINATION cmake
+			COMPONENT Libraries
+		)
+	endif()
+endif()
 
 if(TARGET ${NBL_EXT_FULL_SCREEN_TRIANGLE_LIB})
 	set_target_properties(${NBL_EXT_FULL_SCREEN_TRIANGLE_LIB} PROPERTIES EXCLUDE_FROM_ALL OFF)
 	nbl_install_lib_spec(${NBL_EXT_FULL_SCREEN_TRIANGLE_LIB} "nbl/ext/FULL_SCREEN_TRIANGLE")
 	target_link_libraries(Nabla INTERFACE
-		"$<INSTALL_INTERFACE:$<$<CONFIG:Debug>:$<INSTALL_PREFIX>/debug/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_d.lib>>"
-		"$<INSTALL_INTERFACE:$<$<CONFIG:Release>:$<INSTALL_PREFIX>/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE.lib>>"
-		"$<INSTALL_INTERFACE:$<$<CONFIG:RelWithDebInfo>:$<INSTALL_PREFIX>/relwithdebinfo/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_rwdi.lib>>"
+		"$<INSTALL_INTERFACE:$<${_NBL_INSTALLED_CONFIG_Debug}:$<INSTALL_PREFIX>/debug/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_d.lib>>"
+		"$<INSTALL_INTERFACE:$<${_NBL_INSTALLED_CONFIG_Release}:$<INSTALL_PREFIX>/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE.lib>>"
+		"$<INSTALL_INTERFACE:$<${_NBL_INSTALLED_CONFIG_RelWithDebInfo}:$<INSTALL_PREFIX>/relwithdebinfo/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_rwdi.lib>>"
 	)
 
 	set(_NBL_EXT_FULL_SCREEN_TRIANGLE_BUILTINS_LIB "${NBL_EXT_FULL_SCREEN_TRIANGLE_LIB}_builtinsBuild")
 	if(NBL_EMBED_BUILTIN_RESOURCES AND TARGET ${_NBL_EXT_FULL_SCREEN_TRIANGLE_BUILTINS_LIB})
 		nbl_install_lib_spec(${_NBL_EXT_FULL_SCREEN_TRIANGLE_BUILTINS_LIB} "nbl/ext/FULL_SCREEN_TRIANGLE")
 		target_link_libraries(Nabla INTERFACE
-			"$<INSTALL_INTERFACE:$<$<CONFIG:Debug>:$<INSTALL_PREFIX>/debug/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_builtinsBuild_d.lib>>"
-			"$<INSTALL_INTERFACE:$<$<CONFIG:Release>:$<INSTALL_PREFIX>/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_builtinsBuild.lib>>"
-			"$<INSTALL_INTERFACE:$<$<CONFIG:RelWithDebInfo>:$<INSTALL_PREFIX>/relwithdebinfo/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_builtinsBuild.lib>>"
+			"$<INSTALL_INTERFACE:$<${_NBL_INSTALLED_CONFIG_Debug}:$<INSTALL_PREFIX>/debug/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_builtinsBuild_d.lib>>"
+			"$<INSTALL_INTERFACE:$<${_NBL_INSTALLED_CONFIG_Release}:$<INSTALL_PREFIX>/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_builtinsBuild.lib>>"
+			"$<INSTALL_INTERFACE:$<${_NBL_INSTALLED_CONFIG_RelWithDebInfo}:$<INSTALL_PREFIX>/relwithdebinfo/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_builtinsBuild.lib>>"
 		)
 	endif()
 endif()
@@ -871,7 +911,7 @@ nbl_install_dir_spec(../../include/nbl/application_templates nbl)
 get_property(_NBL_DXC_PACKAGE_RUNTIME_DLL_DIR_PATH_ GLOBAL PROPERTY NBL_3RDPARTY_DXC_NS_PACKAGE_RUNTIME_DLL_DIR_PATH)
 get_target_property(_NBL_NABLA_PACKAGE_RUNTIME_DLL_DIR_PATH_ Nabla NBL_PACKAGE_RUNTIME_DLL_DIR_PATH)
 set(_NBL_CONSUMER_BIN_DIR_GE_
-	"$<PATH:NORMAL_PATH,$<PATH:APPEND,$<TARGET_PROPERTY:BINARY_DIR>,$<CONFIG>>>"
+	"$<IF:$<BOOL:$<TARGET_PROPERTY:Nabla::Nabla,NBL_RUNTIME_OUTPUT_DIRECTORY>>,$<TARGET_PROPERTY:Nabla::Nabla,NBL_RUNTIME_OUTPUT_DIRECTORY>,$<PATH:NORMAL_PATH,$<PATH:APPEND,$<TARGET_PROPERTY:BINARY_DIR>,$<CONFIG>>>>"
 )
 set(_NBL_NABLA_RUNTIME_DLL_DIR_GE_
 	"$<PATH:NORMAL_PATH,$<TARGET_FILE_DIR:Nabla::Nabla>>"
@@ -893,8 +933,10 @@ set(_NBL_DXC_RUNTIME_DLL_DIR_PATH_REL_TO_CONSUMER_EXE_GE_
 )
 
 target_compile_definitions(Nabla 
-	INTERFACE NBL_CPACK_PACKAGE_NABLA_DLL_DIR_ABS_KEY="${_NBL_NABLA_PACKAGE_RUNTIME_DLL_DIR_PATH_}"
-	INTERFACE NBL_CPACK_PACKAGE_DXC_DLL_DIR_ABS_KEY="${_NBL_DXC_PACKAGE_RUNTIME_DLL_DIR_PATH_}"
+	INTERFACE "$<BUILD_INTERFACE:NBL_CPACK_PACKAGE_NABLA_DLL_DIR_ABS_KEY=\"${_NBL_NABLA_PACKAGE_RUNTIME_DLL_DIR_PATH_}\">"
+	INTERFACE "$<INSTALL_INTERFACE:NBL_CPACK_PACKAGE_NABLA_DLL_DIR_ABS_KEY=\"./$<PATH:RELATIVE_PATH,${_NBL_NABLA_RUNTIME_DLL_DIR_GE_},$<INSTALL_PREFIX>>\">"
+	INTERFACE "$<BUILD_INTERFACE:NBL_CPACK_PACKAGE_DXC_DLL_DIR_ABS_KEY=\"${_NBL_DXC_PACKAGE_RUNTIME_DLL_DIR_PATH_}\">"
+	INTERFACE "$<INSTALL_INTERFACE:NBL_CPACK_PACKAGE_DXC_DLL_DIR_ABS_KEY=\"./$<PATH:RELATIVE_PATH,${_NBL_DXC_RUNTIME_DLL_DIR_GE_},$<INSTALL_PREFIX>>\">"
 	INTERFACE "$<INSTALL_INTERFACE:NBL_CPACK_PACKAGE_NABLA_DLL_DIR_BUILD_FALLBACK=\"${_NBL_NABLA_RUNTIME_DLL_DIR_PATH_REL_TO_CONSUMER_EXE_GE_}\">"
 	INTERFACE "$<INSTALL_INTERFACE:NBL_CPACK_PACKAGE_DXC_DLL_DIR_BUILD_FALLBACK=\"${_NBL_DXC_RUNTIME_DLL_DIR_PATH_REL_TO_CONSUMER_EXE_GE_}\">"
 )
