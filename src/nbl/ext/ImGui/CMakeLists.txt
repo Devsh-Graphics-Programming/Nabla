@@ -8,10 +8,6 @@ set(NBL_EXT_IMGUI_SRC
 	"${CMAKE_CURRENT_SOURCE_DIR}/ImGui.cpp"
 )
 
-set(NBL_EXT_IMGUI_INCLUDE_SEARCH_DIRECTORIES
-	$<TARGET_PROPERTY:imtestengine,INCLUDE_DIRECTORIES>
-)
-
 nbl_create_ext_library_project(
 	IMGUI_UI
 	"${NBL_EXT_IMGUI_H}"
@@ -21,8 +17,9 @@ nbl_create_ext_library_project(
     ""
 )
 
-target_link_libraries(${LIB_NAME} PUBLIC imtestengine imguizmo)
+target_link_libraries(${LIB_NAME} PUBLIC imgui imguizmo)
 
+set_target_properties(${LIB_NAME} PROPERTIES EXPORT_NAME "ext::ImGUI")
 add_library(Nabla::ext::ImGUI ALIAS ${LIB_NAME})
 
 # this should be standard for all extensions

@@ -276,13 +276,11 @@ include(ngfx/ngfx.cmake)
 
 if(NBL_BUILD_IMGUI)
 	set(NBL_IMGUI_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/imgui")
-	set(NBL_IMGUI_TEST_ENGINE_PROJECT_ROOT "${THIRD_PARTY_SOURCE_DIR}/imgui_test_engine")
-	set(NBL_IMGUI_TEST_ENGINE_ROOT "${NBL_IMGUI_TEST_ENGINE_PROJECT_ROOT}/imgui_test_engine")
-	set(NBL_IMGUI_TEST_SUITE_ROOT "${NBL_IMGUI_TEST_ENGINE_PROJECT_ROOT}/imgui_test_suite")
-	set(NBL_IMPLOT_ROOT "${NBL_IMGUI_TEST_SUITE_ROOT}/thirdparty/implot")
+	set(NBL_IMPLOT_ROOT "${THIRD_PARTY_SOURCE_DIR}/imgui_test_engine/imgui_test_suite/thirdparty/implot")
 
 	add_library(imgui STATIC
 		"${NBL_IMGUI_ROOT}/imconfig.h"
+		"${NBL_ROOT_PATH}/include/nbl/ext/ImGui/imconfig.h"
 		"${NBL_IMGUI_ROOT}/imgui_demo.cpp"
 		"${NBL_IMGUI_ROOT}/imgui_draw.cpp"
 		"${NBL_IMGUI_ROOT}/imgui_internal.h"
@@ -301,11 +299,8 @@ if(NBL_BUILD_IMGUI)
 	target_link_libraries(imgui PUBLIC freetype)
 	
 	target_include_directories(imgui PUBLIC 
-		"${NBL_IMGUI_ROOT}"
-		"${NBL_IMGUI_ROOT}/misc/cpp"
-		"${NBL_IMGUI_ROOT}/backends"
-		"${NBL_IMGUI_TEST_SUITE_ROOT}"
-		$<TARGET_PROPERTY:freetype,INCLUDE_DIRECTORIES>
+		"$<BUILD_INTERFACE:${NBL_ROOT_PATH}/include;${NBL_IMGUI_ROOT};${NBL_IMGUI_ROOT}/misc/cpp;${NBL_IMGUI_ROOT}/backends>"
+		"$<INSTALL_INTERFACE:include;include/nbl/3rdparty/imgui;include/nbl/3rdparty/imgui/misc/cpp;include/nbl/3rdparty/imgui/backends>"
 	)
 
 	add_library(implot STATIC
@@ -317,8 +312,8 @@ if(NBL_BUILD_IMGUI)
 	)
 	
 	target_include_directories(implot
-		PUBLIC $<TARGET_PROPERTY:imgui,INCLUDE_DIRECTORIES>
-		PUBLIC "${NBL_IMPLOT_ROOT}"
+		PUBLIC "$<BUILD_INTERFACE:${NBL_IMPLOT_ROOT}>"
+		       "$<INSTALL_INTERFACE:include/nbl/3rdparty/implot>"
 	)
 	
 	target_link_libraries(implot PUBLIC imgui)
@@ -331,36 +326,6 @@ if(NBL_BUILD_IMGUI)
 		target_compile_options(implot PRIVATE -Wall -Wextra -pedantic -Werror -mavx2 -Ofast)
 	endif()
 
-	file(GLOB_RECURSE NBL_TEST_SUITE_SOURCES CONFIGURE_DEPENDS "${NBL_IMGUI_TEST_SUITE_ROOT}/imgui_test*.cpp")
-	file(GLOB_RECURSE NBL_TEST_SUITE_SOURCES CONFIGURE_DEPENDS "${NBL_IMGUI_TEST_SUITE_ROOT}/imgui_test*.cpp")
-
-	add_library(imtestsuite STATIC
-		${NBL_TEST_SUITE_SOURCES}
-	)
-	
-	target_include_directories(imtestsuite PUBLIC
-		"${NBL_IMGUI_TEST_ENGINE_PROJECT_ROOT}"
-		"${NBL_IMGUI_TEST_ENGINE_ROOT}"
-		"${NBL_IMGUI_TEST_SUITE_ROOT}"
-		$<TARGET_PROPERTY:imgui,INCLUDE_DIRECTORIES>
-		$<TARGET_PROPERTY:implot,INCLUDE_DIRECTORIES>
-	)
-	
-	set_target_properties(imtestsuite PROPERTIES CXX_STANDARD 14) # NOTE! THOSE TESTS DO NOT COMPILE WITH HIGHER STANDARDS SO WE WRAP SOURCES INTO LIBRARY COMPILED WITH LOWER ONE
-	target_link_libraries(imtestsuite PUBLIC implot)
-	
-	file(GLOB_RECURSE NBL_TEST_ENGINE_SOURCES CONFIGURE_DEPENDS "${NBL_IMGUI_TEST_ENGINE_ROOT}/*.cpp")
-	
-	add_library(imtestengine STATIC
-		${NBL_TEST_ENGINE_SOURCES}
-	)
-	
-	target_include_directories(imtestengine PUBLIC
-		$<TARGET_PROPERTY:imtestsuite,INCLUDE_DIRECTORIES>
-	)
-	
-	target_link_libraries(imtestengine PUBLIC imtestsuite)
-	
 	# imguizmo
 	add_library(imguizmo 
 		"${CMAKE_CURRENT_SOURCE_DIR}/imguizmo/GraphEditor.cpp"
@@ -370,19 +335,36 @@ if(NBL_BUILD_IMGUI)
 		"${CMAKE_CURRENT_SOURCE_DIR}/imguizmo/ImSequencer.cpp"
 	)
 
-	target_include_directories(imguizmo PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/imguizmo>)
+	target_include_directories(imguizmo PUBLIC
+		$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/imguizmo>
+		$<INSTALL_INTERFACE:include/nbl/3rdparty/imguizmo>)
 	target_link_libraries(imguizmo PUBLIC imgui)
 
-	# note we override imgui config with our own
-	set(NBL_IMGUI_USER_CONFIG_FILEPATH "${NBL_IMGUI_ROOT}/nabla_imconfig.h")
+	target_compile_definitions(imgui PUBLIC IMGUI_USER_CONFIG="nbl/ext/ImGui/imconfig.h")
 
-	if(NOT EXISTS "${NBL_IMGUI_USER_CONFIG_FILEPATH}")
-		message(FATAL_ERROR "\"${NBL_IMGUI_USER_CONFIG_FILEPATH}\" doesn't exist!")
+	if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD)
+		get_target_property(_ft_links freetype INTERFACE_LINK_LIBRARIES)
+		set(NBL_IMGUI_SYSTEM_DEPENDENCIES "")
+		foreach(_dependency IN ITEMS PNG BZip2 HarfBuzz)
+			if(_ft_links MATCHES "${_dependency}::")
+				list(APPEND NBL_IMGUI_SYSTEM_DEPENDENCIES ${_dependency})
+			endif()
+		endforeach()
+		set(NBL_IMGUI_SYSTEM_DEPENDENCIES "${NBL_IMGUI_SYSTEM_DEPENDENCIES}" PARENT_SCOPE)
+		install(TARGETS imgui implot imguizmo freetype zlibstatic EXPORT NablaImGuiExportTargets
+			ARCHIVE DESTINATION ${_NBL_CPACK_PACKAGE_RELATIVE_ENTRY_}/lib/nbl/ext/ImGui COMPONENT Libraries)
+		foreach(_dir IN ITEMS imgui imguizmo)
+			install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${_dir}/" DESTINATION "include/nbl/3rdparty/${_dir}"
+				COMPONENT Headers FILES_MATCHING PATTERN "*.h" PATTERN "*.hpp" PATTERN "*.inl"
+				PATTERN ".git" EXCLUDE PATTERN "examples" EXCLUDE PATTERN "nabla_imconfig.h" EXCLUDE)
+		endforeach()
+		install(DIRECTORY "${NBL_IMPLOT_ROOT}/" DESTINATION include/nbl/3rdparty/implot
+			COMPONENT Headers FILES_MATCHING PATTERN "*.h")
+		install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/zlib/zlib.h" "${zlib_BINARY_DIR}/zconf.h"
+			DESTINATION include COMPONENT Headers)
+		install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/freetype2/include/" "${freetype_BINARY_DIR}/include/"
+			DESTINATION include/freetype2 COMPONENT Headers FILES_MATCHING PATTERN "*.h")
 	endif()
-	
-	target_compile_definitions(imgui PUBLIC
-		IMGUI_USER_CONFIG="${NBL_IMGUI_USER_CONFIG_FILEPATH}"
-	)
 endif()
 
 add_library(aesGladman OBJECT
@@ -470,7 +452,7 @@ if (NBL_BUILD_MITSUBA_LOADER)
 	list(APPEND NBL_3RDPARTY_TARGETS expat)
 endif()
 if (NBL_BUILD_IMGUI)
-	list(APPEND NBL_3RDPARTY_TARGETS imgui implot imtestsuite imtestengine imguizmo)
+	list(APPEND NBL_3RDPARTY_TARGETS imgui implot imguizmo)
 endif()
 
 foreach(trgt IN LISTS NBL_3RDPARTY_TARGETS)

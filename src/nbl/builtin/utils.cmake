@@ -5,7 +5,7 @@ function(LINK_BUILTIN_RESOURCES_TO_TARGET _TARGET_ _BS_TARGET_)
 	target_link_libraries(${_TARGET_} PUBLIC ${_BS_TARGET_})
 
 	get_target_property(_BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY_ ${_BS_TARGET_} BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY)
-	target_include_directories(${_TARGET_} PUBLIC "${_BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY_}")
+	target_include_directories(${_TARGET_} PUBLIC "$<BUILD_INTERFACE:${_BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY_}>")
 endfunction()
 
 # Assigns builtin resources to a bundle a target library will be created with
@@ -231,8 +231,7 @@ function(ADD_CUSTOM_BUILTIN_RESOURCES _TARGET_NAME_ _BUNDLE_NAME_ _BUNDLE_SEARCH
 	endif()
 	
 	target_include_directories(${_TARGET_NAME_} PUBLIC 
-		${_OUTPUT_INCLUDE_DIRECTORIES_}
-		"${_NABLA_INCLUDE_DIRECTORIES_}"
+		"$<BUILD_INTERFACE:${_OUTPUT_INCLUDE_DIRECTORIES_};${_NABLA_INCLUDE_DIRECTORIES_}>"
 	)
 	set_target_properties(${_TARGET_NAME_} PROPERTIES CXX_STANDARD 20)
 
