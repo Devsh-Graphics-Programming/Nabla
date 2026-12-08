@@ -802,6 +802,18 @@ start_tracking_variables_for_propagation_to_parent()
 add_subdirectory(ext EXCLUDE_FROM_ALL)
 propagate_changed_variables_to_parent_scope()
 
+
+if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD AND TARGET NblExtIMGUI_UI)
+	set(_targets NblExtIMGUI_UI)
+	if(TARGET extImguibuiltinResourceData)
+		list(APPEND _targets extImguibuiltinResourceData)
+	endif()
+	set_target_properties(NblExtIMGUI_UI PROPERTIES EXCLUDE_FROM_ALL OFF)
+	install(TARGETS ${_targets} EXPORT NablaImGuiExportTargets
+		ARCHIVE DESTINATION ${_NBL_CPACK_PACKAGE_RELATIVE_ENTRY_}/lib/nbl/ext/ImGui COMPONENT Libraries)
+	install(EXPORT NablaImGuiExportTargets NAMESPACE Nabla:: DESTINATION cmake COMPONENT Libraries)
+endif()
+
 if(DEFINED NBL_EXT_CUDA_INTEROP_LIB AND TARGET ${NBL_EXT_CUDA_INTEROP_LIB})
 	if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD)
 		install(TARGETS ${NBL_EXT_CUDA_INTEROP_LIB}
