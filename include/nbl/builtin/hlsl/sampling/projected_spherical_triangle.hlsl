@@ -48,6 +48,8 @@ struct ProjectedSphericalTriangle
     using density_type = scalar_type;
     using weight_type = density_type;
 
+    NBL_CONSTEXPR_STATIC_INLINE uint32_t VertexCount = 3;
+
     struct cache_type
     {
         typename Bilinear<scalar_type>::cache_type bilinearCache;
@@ -77,13 +79,15 @@ struct ProjectedSphericalTriangle
         const vector3_type bxdfPdfAtVertex = math::conditionalAbsOrMax(_receiverWasBSDF, hlsl::mul(m, _receiverNormal), hlsl::promote<vector3_type>(minimumProjSolidAngle));
         retval.bilinearPatch = Bilinear<scalar_type>::create(bxdfPdfAtVertex.yyxz);
 
-        NBL_IF_CONSTEXPR(!UsePdfAsWeight)
-        {
-            retval.receiverNormal = _receiverNormal;
-            // prevent division of 0 cosine by 0
-            retval.projSolidAngle = max<scalar_type>(shape.projectedSolidAngle(_receiverNormal),numeric_limits<scalar_type>::min);
-        }
         return retval;
+    }
+
+    static ProjectedSphericalTriangle<T,UsePdfAsWeight> createInTangentSpace(const vector3_type vertices[VertexCount])
+    {
+        const vector3_type origin = vector3_type(0, 0, 0);
+        const vector3_type normal = vector3_type(0, 0, 1);
+        shapes::SphericalTriangle<scalar_type> tri = shapes::SphericalTriangle<scalar_type>::create(vertices, origin);
+        return create(tri, normal, false);
     }
 
     codomain_type generate(const domain_type u, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
@@ -103,26 +107,31 @@ struct ProjectedSphericalTriangle
     weight_type forwardWeight(const domain_type u, const cache_type cache) NBL_CONST_MEMBER_FUNC
     {
         NBL_IF_CONSTEXPR (UsePdfAsWeight)
-            return forwardPdf(u,cache);
-        return backwardWeight(cache.L);
+            return forwardPdf(u, cache);
+        return sphtri.rcpSolidAngle;
     }
 
+    density_type backwardPdf(const codomain_type L) NBL_CONST_MEMBER_FUNC
+    {
+        const vector2_type u = sphtri.generateInverse(L);
+        return sphtri.rcpSolidAngle * bilinearPatch.backwardPdf(u);
+    }
+
+
+    template<typename C=bool_constant<UsePdfAsWeight> NBL_FUNC_REQUIRES(C::value && UsePdfAsWeight)
     weight_type backwardWeight(const codomain_type L) NBL_CONST_MEMBER_FUNC
     {
-        NBL_IF_CONSTEXPR (UsePdfAsWeight)
-        {
-            const vector2_type u = sphtri.generateInverse(L);
-            return sphtri.backwardPdf(L) * bilinearPatch.backwardPdf(u);
-        }
-        // make the MIS weight always abs because even when receiver is a BRDF, the samples in lower hemisphere will get killed and MIS weight never used
-        return hlsl::abs(hlsl::dot(L,receiverNormal))/projSolidAngle;
+        return backwardPdf(L);
+    }
+
+    template<typename C=bool_constant<!UsePdfAsWeight> NBL_FUNC_REQUIRES(C::value && !UsePdfAsWeight)
+    weight_type backwardWeight(const codomain_type L) NBL_CONST_MEMBER_FUNC
+    {
+        return sphtri.rcpSolidAngle;
     }
 
     sphtri_type sphtri;
     Bilinear<scalar_type> bilinearPatch;
-    // TODO: erase when UsePdfAsWeight==false
-    vector3_type receiverNormal;
-    scalar_type projSolidAngle;
 };
 
 } // namespace sampling

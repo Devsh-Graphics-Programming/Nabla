@@ -94,9 +94,19 @@ struct Unidirectional
         assert(neeProbability >= 0.0 && neeProbability <= 1.0);
         if (!partitionRandVariable(eps0.z, rcpChoiceProb))
         {
+            // Describe THIS shading point to the light sampler, not the incoming `ray` (whose origin, normal and material
+            // belong to the previous vertex). BxDF-aware light sampling (e.g. LTC) must see the same origin, N, V and material
+            // as the BxDF-sampled ray built below, whose `backwardWeight` has to reproduce this sample's pdf for MIS.
+            // Its direction is unused by the light sampler.
+            ray_type neeOriginRay;
+            neeOriginRay.init(intersectP, interaction.getN());
+            neeOriginRay.template setInteraction<anisotropic_interaction_type>(interaction);
+            neeOriginRay.template setBxdf<bxdfnode_type>(bxdf);
+            neeOriginRay.setDepth(depth);
+
             const typename nee_type::sample_quotient_return_type ret = nee.template generateAndQuotientAndWeight<material_system_type>(
                 scene, materialSystem, intersectP,
-                interaction, eps0, ray
+                interaction, eps0, neeOriginRay
             );
             const quotient_weight_type neeContrib = ret.getQuotientWeight();
 
@@ -123,10 +133,14 @@ struct Unidirectional
                 ray_type nee_ray;
                 nee_ray.init(origin, direction);
                 nee_ray.template setInteraction<anisotropic_interaction_type>(interaction);
+                nee_ray.template setBxdf<bxdfnode_type>(bxdf);
                 nee_ray.setT(ret.getT()-0.00001f); // avoid self-intersect
                 tolerance_method_type::template adjust<ray_type>(nee_ray, intersectData.getGeometricNormal(), depth);
                 neeQuotient *= ray.getPayloadThroughput();
-                if (getLuma(neeQuotient) > lumaContributionThreshold)
+                const vector3_type N = interaction.isotropic.getN();
+                const vector3_type L = direction;
+                const scalar_type NdotL = hlsl::dot<vector3_type>(N, L);
+                if (getLuma(neeQuotient) > lumaContributionThreshold && NdotL > 0)
                     ray.addPayloadContribution(neeQuotient * intersector_type::traceShadowRay(scene, nee_ray, ret.getLightObjectID()));
             }
         }
@@ -170,6 +184,7 @@ struct Unidirectional
             vector3_type direction = bxdfSample;
             ray.init(origin, direction);
             ray.template setInteraction<anisotropic_interaction_type>(interaction);
+            ray.template setBxdf<bxdfnode_type>(bxdf);
             tolerance_method_type::template adjust<ray_type>(ray, intersectData.getGeometricNormal(), depth);
 
             return true;

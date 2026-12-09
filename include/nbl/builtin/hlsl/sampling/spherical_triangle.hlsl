@@ -66,10 +66,17 @@ struct SphericalTriangle
    using density_type = scalar_type;
    using weight_type = density_type;
 
+   NBL_CONSTEXPR_STATIC_INLINE uint32_t VertexCount = 3;
+
    struct cache_type
    {
       density_type pdf; // area sampling's density varies over the triangle, so generate leaves it here
    };
+
+   static SphericalTriangle createInTangentSpace(const vector3_type vertices[VertexCount])
+   {
+      return create(shapes::SphericalTriangle<T>::create(vertices, vector3_type(0, 0, 0)));
+   }
 
    static this_t create(NBL_CONST_REF_ARG(shapes::SphericalTriangle<T>) tri)
    {
