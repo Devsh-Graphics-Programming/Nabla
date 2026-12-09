@@ -51,9 +51,12 @@ T sumOfProducts(T a, T b, T c, T d)
 
 } // namespace impl
 
-template<typename T, SphericalTriangleAlgorithm Algorithm = STA_ARVO>
+// AreaFallback=true (default): small triangles that break Arvo in fp32 switch to area sampling when created with their
+// vertices; false drops the test and both branches.
+template<typename T, SphericalTriangleAlgorithm Algorithm = STA_ARVO, bool AreaFallback = true>
 struct SphericalTriangle
 {
+   using this_t = SphericalTriangle<T, Algorithm, AreaFallback>;
    using scalar_type = T;
    using vector2_type = vector<T, 2>;
    using vector3_type = vector<T, 3>;
@@ -65,11 +68,12 @@ struct SphericalTriangle
 
    struct cache_type
    {
+      density_type pdf; // area sampling's density varies over the triangle, so generate leaves it here
    };
 
-   static SphericalTriangle create(NBL_CONST_REF_ARG(shapes::SphericalTriangle<T>) tri)
+   static this_t create(NBL_CONST_REF_ARG(shapes::SphericalTriangle<T>) tri)
    {
-      SphericalTriangle retval;
+      this_t retval;
       retval.rcpSolidAngle = _static_cast<scalar_type>(1.0) / tri.solid_angle;
       retval.tri_vertices[0] = tri.vertices[0];
       retval.tri_vertices[1] = tri.vertices[1];
@@ -87,11 +91,60 @@ struct SphericalTriangle
          retval.eCdotB = hlsl::dot(retval.e_C, tri.vertices[1]);
       }
       retval.APlusC = tri.vertices[0] + tri.vertices[2];
+      retval.flatB = hlsl::promote<vector3_type>(0.0);
+      retval.flatBA = hlsl::promote<vector3_type>(0.0);
+      retval.flatCA = hlsl::promote<vector3_type>(0.0);
+      retval.planeNormal = vector3_type(_static_cast<scalar_type>(0.0), _static_cast<scalar_type>(0.0), _static_cast<scalar_type>(1.0));
+      retval.pdfScale = _static_cast<scalar_type>(0.0);
+      retval.areaFallback = false;
+      return retval;
+   }
+
+   // the world-space vertices let small triangles fall back to area sampling, as the spherical rectangle does
+   static this_t create(NBL_CONST_REF_ARG(shapes::SphericalTriangle<T>) tri, const vector3_type vertices[3], const vector3_type origin)
+   {
+      this_t retval = create(tri);
+      NBL_IF_CONSTEXPR(AreaFallback)
+      {
+         const vector3_type a = vertices[0] - origin;
+         const vector3_type b = vertices[1] - origin;
+         const vector3_type c = vertices[2] - origin;
+         const vector3_type twiceAreaNormal = hlsl::cross(b - a, c - a);
+         const scalar_type twiceArea = hlsl::length(twiceAreaNormal);
+         retval.planeNormal = twiceAreaNormal / hlsl::max(twiceArea, numeric_limits<scalar_type>::min);
+         const scalar_type h = hlsl::dot(retval.planeNormal, a);
+         // area sampling replaces Arvo only where its pdf (|p|^3) is nearly flat: the farthest point is a vertex, and no
+         // point is nearer than the plane or than the nearest vertex less the longest edge
+         const scalar_type aSq = hlsl::dot(a, a);
+         const scalar_type bSq = hlsl::dot(b, b);
+         const scalar_type cSq = hlsl::dot(c, c);
+         const scalar_type farSq = hlsl::max(aSq, hlsl::max(bSq, cSq));
+         const scalar_type longestEdge = hlsl::sqrt(hlsl::max(hlsl::dot(b - a, b - a), hlsl::max(hlsl::dot(c - b, c - b), hlsl::dot(a - c, a - c))));
+         const scalar_type nearVertex = hlsl::max(hlsl::sqrt(hlsl::min(aSq, hlsl::min(bSq, cSq))) - longestEdge, _static_cast<scalar_type>(0.0));
+         const scalar_type nearSq = hlsl::max(h * h, nearVertex * nearVertex);
+         const bool flatPdf = farSq < _static_cast<scalar_type>(1.1) * nearSq;
+         retval.areaFallback = hlsl::select(flatPdf && twiceArea > numeric_limits<scalar_type>::min, !(tri.solid_angle >= _static_cast<scalar_type>(0.05)), false);
+         retval.flatB = b;
+         retval.flatBA = a - b;
+         retval.flatCA = c - a;
+         retval.pdfScale = _static_cast<scalar_type>(2.0) * h * h / hlsl::max(twiceArea, numeric_limits<scalar_type>::min);
+      }
       return retval;
    }
 
    codomain_type generate(const domain_type u, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
    {
+      if (AreaFallback && areaFallback)
+      {
+         // Arvo's map flattened, same corners so a warp built on it still lines up: u.x walks C' from A to C, u.y moves
+         // from B towards C' as sqrt, which keeps the density uniform in area
+         const vector3_type p = flatB + hlsl::sqrt(u.y) * (flatBA + u.x * flatCA);
+         const vector3_type L = p * hlsl::rsqrt(hlsl::dot(p, p));
+         cache.pdf = backwardPdf(L);
+         return L;
+      }
+      cache.pdf = rcpSolidAngle;
+
       // Step 1: compute sin/cos of A_hat and the angle difference (A_hat - alpha)
       const scalar_type A_hat = u.x / rcpSolidAngle;
       scalar_type sinA_hat, cosA_hat;
@@ -170,6 +223,22 @@ struct SphericalTriangle
    //   3) u.y = |L-B|^2 / |C'-B|^2
    domain_type generateInverse(const codomain_type L) NBL_CONST_MEMBER_FUNC
    {
+      if (AreaFallback && areaFallback)
+      {
+         // L meets the plane at p, and p - B = s (A - B) + t (C - A) with s = sqrt(u.y), t = s u.x
+         const vector3_type q = L * (hlsl::dot(planeNormal, flatB) / hlsl::dot(planeNormal, L)) - flatB;
+         const scalar_type e11 = hlsl::dot(flatBA, flatBA);
+         const scalar_type e12 = hlsl::dot(flatBA, flatCA);
+         const scalar_type e22 = hlsl::dot(flatCA, flatCA);
+         const scalar_type q1 = hlsl::dot(q, flatBA);
+         const scalar_type q2 = hlsl::dot(q, flatCA);
+         const scalar_type rcpDet = _static_cast<scalar_type>(1.0) / (e11 * e22 - e12 * e12);
+         const scalar_type s = (q1 * e22 - q2 * e12) * rcpDet;
+         const scalar_type t = (q2 * e11 - q1 * e12) * rcpDet;
+         const scalar_type ux = hlsl::select(s > numeric_limits<scalar_type>::min, t / hlsl::max(s, numeric_limits<scalar_type>::min), _static_cast<scalar_type>(0.0));
+         return vector2_type(hlsl::clamp(ux, _static_cast<scalar_type>(0.0), _static_cast<scalar_type>(1.0)), hlsl::clamp(s * s, _static_cast<scalar_type>(0.0), _static_cast<scalar_type>(1.0)));
+      }
+
       // Step 1: find C' = intersection of great circles (B,L) and (A,C)
       const vector3_type BxL = nbl::hlsl::cross(tri_vertices[1], L);
       const scalar_type sinBL_sq = nbl::hlsl::dot(BxL, BxL);
@@ -234,7 +303,7 @@ struct SphericalTriangle
 
    density_type forwardPdf(const domain_type u, const cache_type cache) NBL_CONST_MEMBER_FUNC
    {
-      return rcpSolidAngle;
+      return cache.pdf;
    }
 
    weight_type forwardWeight(const domain_type u, const cache_type cache) NBL_CONST_MEMBER_FUNC
@@ -244,7 +313,9 @@ struct SphericalTriangle
 
    density_type backwardPdf(const codomain_type L) NBL_CONST_MEMBER_FUNC
    {
-      return rcpSolidAngle;
+      // dw = cos dA / d^2 with d = h / |n.L|; lz == 0 never hits the triangle, inf there is fine
+      const scalar_type lz = hlsl::abs(hlsl::dot(planeNormal, L));
+      return hlsl::select(AreaFallback && areaFallback, pdfScale / (lz * lz * lz), rcpSolidAngle);
    }
 
    weight_type backwardWeight(const codomain_type L) NBL_CONST_MEMBER_FUNC
@@ -262,6 +333,14 @@ struct SphericalTriangle
    scalar_type triCosc;
    vector3_type e_C; // precomputed cross(arcACPlaneNormal, A), unit vector perp to A in A-C plane
    vector3_type APlusC; // precomputed A + C, used to pick the minor-arc intersection in generateInverse
+
+   // area fallback: B, A - B and C - A from the shading point, the unit plane normal and h^2 / area
+   vector3_type flatB;
+   vector3_type flatBA;
+   vector3_type flatCA;
+   vector3_type planeNormal;
+   scalar_type pdfScale;
+   bool areaFallback;
 };
 
 } // namespace sampling

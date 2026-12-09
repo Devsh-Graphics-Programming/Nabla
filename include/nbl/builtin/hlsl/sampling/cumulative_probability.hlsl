@@ -29,9 +29,9 @@ namespace sampling
 //   YOLO:                Same storage. Plain upper_bound followed by two
 //                        re-reads of the adjacent CDF entries (warm cache).
 //                        Lower register footprint, two extra array reads.
-//   EYTZINGER:           Level-order implicit binary tree in 2*P entries
-//                        where P = roundUpPot(N). Leaves at [P, P+N) hold
-//                        the CDF; interior nodes at [1, P) hold split keys.
+//   EYTZINGER:           Level-order implicit binary tree in P entries
+//                        where P = roundUpPot(N). Split keys at [1, P) are
+//                        the CDF itself, permuted into level order.
 //                        Descent reads adjacent memory at each step, so
 //                        every cache line pulled is fully utilised and the
 //                        first log2(subgroupSize) iterations are served by a
@@ -65,7 +65,7 @@ struct CumulativeProbabilitySampler
 	};
 
 	// `_size` is the user-facing bucket count N for every mode. TRACKING / YOLO
-	// expect the accessor to hold N-1 CDF entries; EYTZINGER expects 2*P entries
+	// expect the accessor to hold N-1 CDF entries; EYTZINGER expects P entries
 	// in the level-order layout produced by buildEytzinger.
 	static CumulativeProbabilitySampler create(NBL_CONST_REF_ARG(CumProbAccessor) _cumProbAccessor, uint32_t _size)
 	{
@@ -123,31 +123,21 @@ struct CumulativeProbabilitySampler
 				density_type key;
 				cumProbAccessor.template get<density_type, uint32_t>(index, key);
 				const bool goRight = !(u < key);
-				if (goRight)
-				{
-					cache.oneBefore = key;
-					index = (index << 1u) | 1u;
-				}
-				else
-				{
-					cache.upperBound = key;
-					index = (index << 1u);
-				}
+				cache.oneBefore = hlsl::select(goRight, key, cache.oneBefore);
+				cache.upperBound = hlsl::select(goRight, cache.upperBound, key);
+				index = hlsl::select(goRight, (index << 1u) | 1u, index << 1u);
 			}
 			const codomain_type raw = codomain_type(index - leafBase);
-			result = raw < codomain_type(storedCount) ? raw : codomain_type(storedCount);
+			result = hlsl::select(raw < codomain_type(storedCount), raw, codomain_type(storedCount));
 		}
 		else NBL_IF_CONSTEXPR(Mode == CumulativeProbabilityMode::YOLO)
 		{
-			// Re-read the two adjacent CDF entries after the binary search.
-			// Both sit on the cache lines the search just touched, so they are warm.
 			result = hlsl::upper_bound(cumProbAccessor, 0u, storedCount, u);
-			cache.oneBefore = _static_cast<density_type>(0.0);
-			if (result)
-				cumProbAccessor.template get<density_type, codomain_type>(result - 1u, cache.oneBefore);
-			cache.upperBound = _static_cast<density_type>(1.0);
-			if (result < storedCount)
-				cumProbAccessor.template get<density_type, codomain_type>(result, cache.upperBound);
+			density_type lower, upper;
+			cumProbAccessor.template get<density_type, codomain_type>(hlsl::max(result, codomain_type(1u)) - codomain_type(1u), lower);
+			cumProbAccessor.template get<density_type, codomain_type>(hlsl::min(result, codomain_type(storedCount - 1u)), upper);
+			cache.oneBefore = hlsl::select(result > codomain_type(0u), lower, _static_cast<density_type>(0.0));
+			cache.upperBound = hlsl::select(result < codomain_type(storedCount), upper, _static_cast<density_type>(1.0));
 		}
 		else
 		{
@@ -191,15 +181,19 @@ struct CumulativeProbabilitySampler
 	{
 		NBL_IF_CONSTEXPR(Mode == CumulativeProbabilityMode::EYTZINGER)
 		{
-			// Leaves store the CDF directly; the last real leaf is normalized
-			// to 1.0 and padded leaves (if any) also hold 1.0.
+			// C_k is the split key of rank k+1: its trailing zeros give the depth, the bits above them the path
 			const uint32_t leafBase = 1u << depth;
-			density_type retval;
-			cumProbAccessor.template get<density_type, uint32_t>(leafBase + uint32_t(v), retval);
+			density_type retval = _static_cast<density_type>(1.0);
+			if (v < storedCount)
+			{
+				const uint32_t rank = uint32_t(v) + 1u;
+				cumProbAccessor.template get<density_type, uint32_t>((rank + leafBase) >> (_static_cast<uint32_t>(findLSB(rank)) + 1u), retval);
+			}
 			if (v)
 			{
+				const uint32_t rank = uint32_t(v);
 				density_type prev;
-				cumProbAccessor.template get<density_type, uint32_t>(leafBase + uint32_t(v) - 1u, prev);
+				cumProbAccessor.template get<density_type, uint32_t>((rank + leafBase) >> (_static_cast<uint32_t>(findLSB(rank)) + 1u), prev);
 				retval -= prev;
 			}
 			return retval;

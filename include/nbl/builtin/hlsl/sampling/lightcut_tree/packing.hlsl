@@ -18,44 +18,35 @@ namespace hlsl
 namespace sampling
 {
 
-// Canonical 32 B CWBVH-4 PACKED representation for StochasticLightcutTreeSampler: the single
-// encode/decode contract between the CPU builder and the GPU accessor, so the byte layout lives in one
-// place. The sampler stays layout-agnostic (it consumes the decoded LightcutTreeWideNode /
-// LightcutTreeLeaf via the NodeAccessor / LeafAccessor concepts); this header is the ready-made packing
-// those concepts can be built on.
-//
-// 32 B wide-node (2 x uint4). 
+// packed CWBVH-N wide node shared by the CPU builder and GPU accessor: 16 B header + 4 B per child in whole uint4s
+template<uint32_t Arity = NBL_LIGHTCUT_TREE_ARITY>
 struct LightcutTreePackedWideNode
 {
+   // the leaf mask is 8 bits, one per child
+   static_assert(Arity == 2u || Arity == 4u || Arity == 8u, "the light tree's Arity must be 2, 4 or 8");
+   // uint4 taps holding the children, the slots past Arity are padding
+   NBL_CONSTEXPR_STATIC_INLINE uint32_t ChildTaps = (Arity + 3u) / 4u;
+
    float32_t3 origin;
-   uint32_t   powExpMask;
-   uint32_t4  childPacked;
+   uint32_t   expMask;                // 8b exponent x | 8b exponent y | 8b exponent z | 8b leaf mask
+   uint32_t4  childPacked[ChildTaps]; // per child: 12b qLo | 12b qHi | 8b power relative to the strongest sibling
 };
 
-// 32 B leaf: precise fp32 AABB + 32-bit emitter id (fp32 so leaf bboxes don't collapse to fp16 +inf).
-struct LightcutTreePackedLeaf
-{
-   float32_t3 bboxMin;
-   float32_t3 bboxMax;
-   uint32_t   emitterID;
-   uint32_t   _pad;
-};
+// ---- encode ----
 
-// Sentinel emitterID for padding leaves (no emitter). Decodes back to ~0u.
-NBL_CONSTEXPR_STATIC_INLINE uint32_t LightcutTreePackedNoEmitter = 0xFFFFFFFFu;
-
-// ============================================================================
-// ----- ENCODE ---------------
-// ============================================================================
-
-// Smallest biased exponent (bias 127) b such that 2^(b-127) >= extent. Degenerate axis (extent<=0)
-// maps to 0 (scale ~= 0, all quantized values collapse onto the origin).
+// smallest biased exponent b with 2^(b-127) >= extent, 0 for a degenerate axis
 inline uint32_t lightcutTreePickBiasedExp(const float32_t extent)
 {
    if (!(extent > float32_t(0)))
       return 0u;
    const int32_t e = _static_cast<int32_t>(ceil(log2(extent)));
    return _static_cast<uint32_t>(hlsl::clamp(127 + e, 0, 255));
+}
+
+// one exponent per axis as in CWBVH, so a flat or thin cluster keeps full precision on its thin axes
+inline vector<uint32_t, 3> lightcutTreePickBiasedExp(NBL_CONST_REF_ARG(vector<float32_t, 3>) extent)
+{
+   return vector<uint32_t, 3>(lightcutTreePickBiasedExp(extent.x), lightcutTreePickBiasedExp(extent.y), lightcutTreePickBiasedExp(extent.z));
 }
 
 // 2^(b-127)/15 via the fp32 bit pattern (bias 127 already matches IEEE-754).
@@ -65,8 +56,12 @@ inline float32_t lightcutTreeBiasedExpToScale(const uint32_t biasedExp)
    return bit_cast<float32_t>(bits) * (float32_t(1) / float32_t(15));
 }
 
-// Quantize one axis to [0,15]. ceilMode: false = floor (for bbox min, conservative low), true = ceil
-// (for bbox max, conservative high) -> the decoded child bbox always CONTAINS the true one.
+inline vector<float32_t, 3> lightcutTreeBiasedExpToScale(NBL_CONST_REF_ARG(vector<uint32_t, 3>) biasedExp)
+{
+   return vector<float32_t, 3>(lightcutTreeBiasedExpToScale(biasedExp.x), lightcutTreeBiasedExpToScale(biasedExp.y), lightcutTreeBiasedExpToScale(biasedExp.z));
+}
+
+// one axis to [0,15], floor for the min and ceil for the max so the decoded box contains the true one
 template<bool CeilMode>
 uint32_t lightcutTreeQuantize4(const float32_t x, const float32_t invStep)
 {
@@ -74,79 +69,70 @@ uint32_t lightcutTreeQuantize4(const float32_t x, const float32_t invStep)
    return _static_cast<uint32_t>(hlsl::clamp(q, float32_t(0), float32_t(15)));
 }
 
-inline uint32_t lightcutTreePackRelPower(const float32_t childPower, const float32_t parentPowerSafe)
+// relative to the strongest sibling so the largest child uses the full 8 bits; the descent only compares siblings, so no
+// absolute power is stored. ceil, floored to 1, keeps every live child reachable and never under-weights a dim one.
+inline uint32_t lightcutTreePackRelPower(const float32_t childPower, const float32_t maxSiblingPowerSafe)
 {
    if (!(childPower > float32_t(0)))
       return 0u;
-   const float32_t f = hlsl::clamp(childPower / parentPowerSafe, float32_t(0), float32_t(1));
+   const float32_t f = hlsl::clamp(childPower / maxSiblingPowerSafe, float32_t(0), float32_t(1));
    return _static_cast<uint32_t>(hlsl::clamp(ceil(f * float32_t(255)), float32_t(1), float32_t(255)));
 }
 
-inline uint32_t lightcutTreePackChild(NBL_CONST_REF_ARG(vector<float32_t, 3>) loRel, NBL_CONST_REF_ARG(vector<float32_t, 3>) hiRel, const float32_t scale, const float32_t childPower, const float32_t parentPowerSafe)
+inline uint32_t lightcutTreePackChild(NBL_CONST_REF_ARG(vector<float32_t, 3>) loRel, NBL_CONST_REF_ARG(vector<float32_t, 3>) hiRel, NBL_CONST_REF_ARG(vector<float32_t, 3>) scale, const float32_t childPower, const float32_t maxSiblingPowerSafe)
 {
-   const float32_t invStep  = (scale > float32_t(0)) ? (float32_t(1) / scale) : float32_t(0);
-   const uint32_t  qLo      = lightcutTreeQuantize4<false>(loRel.x, invStep) | (lightcutTreeQuantize4<false>(loRel.y, invStep) << 4u) | (lightcutTreeQuantize4<false>(loRel.z, invStep) << 8u);
-   const uint32_t  qHi      = lightcutTreeQuantize4<true>(hiRel.x, invStep) | (lightcutTreeQuantize4<true>(hiRel.y, invStep) << 4u) | (lightcutTreeQuantize4<true>(hiRel.z, invStep) << 8u);
-   const uint32_t  relPower = lightcutTreePackRelPower(childPower, parentPowerSafe);
+   const vector<float32_t, 3> invStep = vector<float32_t, 3>(
+      (scale.x > float32_t(0)) ? (float32_t(1) / scale.x) : float32_t(0),
+      (scale.y > float32_t(0)) ? (float32_t(1) / scale.y) : float32_t(0),
+      (scale.z > float32_t(0)) ? (float32_t(1) / scale.z) : float32_t(0));
+   const uint32_t qLo      = lightcutTreeQuantize4<false>(loRel.x, invStep.x) | (lightcutTreeQuantize4<false>(loRel.y, invStep.y) << 4u) | (lightcutTreeQuantize4<false>(loRel.z, invStep.z) << 8u);
+   const uint32_t qHi      = lightcutTreeQuantize4<true>(hiRel.x, invStep.x) | (lightcutTreeQuantize4<true>(hiRel.y, invStep.y) << 4u) | (lightcutTreeQuantize4<true>(hiRel.z, invStep.z) << 8u);
+   const uint32_t relPower = lightcutTreePackRelPower(childPower, maxSiblingPowerSafe);
    return (qLo & 0xFFFu) | ((qHi & 0xFFFu) << 12u) | ((relPower & 0xFFu) << 24u);
 }
 
-// Assemble bytes 12-15 from the fp16 parent power, shared exponent, and 4-bit leaf mask.
-inline uint32_t lightcutTreePackPowExpMask(const float32_t parentPower, const uint32_t sharedExp, const uint32_t childLeafMask)
+// Assemble bytes 12-15 from the per-axis exponents and the leaf mask (one bit per child, up to 8).
+inline uint32_t lightcutTreePackExpMask(NBL_CONST_REF_ARG(vector<uint32_t, 3>) biasedExp, const uint32_t childLeafMask)
 {
-   const float16_t hp   = _static_cast<float16_t>(hlsl::min(parentPower, float32_t(65504)));
-   const uint32_t  bits = _static_cast<uint32_t>(bit_cast<uint16_t>(hp));
-   return (bits & 0xFFFFu) | ((sharedExp & 0xFFu) << 16u) | ((childLeafMask & 0xFu) << 24u);
+   return (biasedExp.x & 0xFFu) | ((biasedExp.y & 0xFFu) << 8u) | ((biasedExp.z & 0xFFu) << 16u) | ((childLeafMask & 0xFFu) << 24u);
 }
 
-// ============================================================================
-// -----  DECODE  ----------
-// ============================================================================
+// ---- decode ----
 
-// Decode bytes 12-15 into the parent power (the per-child scale + leaf mask are read inline by the
-// node unpack since they feed the per-child loop).
-template<typename T>
-T lightcutTreeUnpackParentPower(const uint32_t powExpMask)
+// exact float of an integer below 2^23 through the mantissa bits, full-rate ALU instead of a quarter-rate conversion
+inline float32_t lightcutTreeSmallUintToFloat(const uint32_t q)
 {
-   return T(bit_cast<float16_t>(uint16_t(powExpMask & 0xFFFFu)));
+   return bit_cast<float32_t>(q | 0x4B000000u) - float32_t(8388608.0);
 }
 
-// Full wide-node decode into the sampler's LightcutTreeWideNode<T>. The shared scale broadcasts to
-// all 3 axes; childPower = parentPower * relPower/255.
-template<typename T>
-LightcutTreeWideNode<T> lightcutTreeUnpackWideNode(NBL_CONST_REF_ARG(LightcutTreePackedWideNode) packed)
+inline vector<float32_t, 3> lightcutTreeSmallUintToFloat(NBL_CONST_REF_ARG(vector<uint32_t, 3>) q)
 {
-   LightcutTreeWideNode<T> decoded;
-   const vector<T, 3>      origin      = vector<T, 3>(packed.origin);
-   const T                 parentPower = lightcutTreeUnpackParentPower<T>(packed.powExpMask);
-   const T                 scale       = T(lightcutTreeBiasedExpToScale((packed.powExpMask >> 16u) & 0xFFu));
-   decoded.childLeafMask               = (packed.powExpMask >> 24u) & 0xFu;
+   return vector<float32_t, 3>(lightcutTreeSmallUintToFloat(q.x), lightcutTreeSmallUintToFloat(q.y), lightcutTreeSmallUintToFloat(q.z));
+}
 
-   // Must unroll: a rolled loop indexes `decoded.children` dynamically, forcing the
-   // array into Function storage (scratch) instead of scalarizing into registers.
+// full wide-node decode: one grid scale per axis; childPower = relPower/255, only meaningful against its siblings
+template<typename T, uint32_t Arity>
+LightcutTreeWideNode<T, Arity> lightcutTreeUnpackWideNode(NBL_CONST_REF_ARG(LightcutTreePackedWideNode<Arity>) packed)
+{
+   LightcutTreeWideNode<T, Arity> decoded;
+   decoded.origin                             = vector<T, 3>(packed.origin);
+   const vector<uint32_t, 3>      biasedExp   = vector<uint32_t, 3>(packed.expMask & 0xFFu, (packed.expMask >> 8u) & 0xFFu, (packed.expMask >> 16u) & 0xFFu);
+   const vector<T, 3>             halfScale   = T(0.5) * vector<T, 3>(lightcutTreeBiasedExpToScale(biasedExp));
+   decoded.childLeafMask                      = (packed.expMask >> 24u) & 0xFFu;
+
+   // unrolled, a dynamic index into decoded.children would put the array in scratch
    NBL_UNROLL
-   for (uint32_t s = 0u; s < 4u; ++s)
+   for (uint32_t s = 0u; s < Arity; ++s)
    {
-      const uint32_t     cp       = packed.childPacked[s];
-      const uint32_t     qLo      = cp & 0xFFFu;
-      const uint32_t     qHi      = (cp >> 12u) & 0xFFFu;
-      const uint32_t     powByte  = (cp >> 24u) & 0xFFu;
-      const vector<T, 3> qLoF     = vector<T, 3>(T(qLo & 0xFu), T((qLo >> 4u) & 0xFu), T((qLo >> 8u) & 0xFu));
-      const vector<T, 3> qHiF     = vector<T, 3>(T(qHi & 0xFu), T((qHi >> 4u) & 0xFu), T((qHi >> 8u) & 0xFu));
-      decoded.children[s].bboxMin = origin + qLoF * scale;
-      decoded.children[s].bboxMax = origin + qHiF * scale;
-      decoded.children[s].power   = parentPower * (T(powByte) * (T(1) / T(255)));
+      const uint32_t            cp  = packed.childPacked[s >> 2u][s & 3u];
+      const vector<uint32_t, 3> qLo = vector<uint32_t, 3>(cp & 0xFu, (cp >> 4u) & 0xFu, (cp >> 8u) & 0xFu);
+      const vector<uint32_t, 3> qHi = vector<uint32_t, 3>((cp >> 12u) & 0xFu, (cp >> 16u) & 0xFu, (cp >> 20u) & 0xFu);
+      const vector<T, 3>        lo  = vector<T, 3>(lightcutTreeSmallUintToFloat(qLo));
+      const vector<T, 3>        hi  = vector<T, 3>(lightcutTreeSmallUintToFloat(qHi));
+      decoded.children[s].center     = (hi + lo) * halfScale;
+      decoded.children[s].halfExtent = (hi - lo) * halfScale;
+      decoded.children[s].power   = T(lightcutTreeSmallUintToFloat(cp >> 24u)) * (T(1) / T(255));
    }
-   return decoded;
-}
-
-template<typename T>
-LightcutTreeLeaf<T> lightcutTreeUnpackLeaf(NBL_CONST_REF_ARG(LightcutTreePackedLeaf) packed)
-{
-   LightcutTreeLeaf<T> decoded;
-   decoded.bboxMin   = vector<T, 3>(packed.bboxMin);
-   decoded.bboxMax   = vector<T, 3>(packed.bboxMax);
-   decoded.emitterID = hlsl::select(packed.emitterID == LightcutTreePackedNoEmitter, ~uint32_t(0), packed.emitterID);
    return decoded;
 }
 

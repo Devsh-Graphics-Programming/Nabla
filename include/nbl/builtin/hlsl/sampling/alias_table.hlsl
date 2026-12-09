@@ -24,9 +24,6 @@ namespace sampling
 //   u * N  = scaled;  bin = floor(scaled);  remainder = scaled - bin
 //   if (remainder < getStayProb(word))  -> result = bin
 //   else                                -> result = getTarget(word)
-// Quantizing the threshold to (32 - Log2N) bits is precision-neutral: `u`
-// already consumed Log2N bits of randomness producing `bin`, so `remainder`
-// carries exactly that many bits of discriminatory power.
 namespace impl
 {
 template<uint32_t Log2N>
@@ -97,7 +94,7 @@ struct PackedAliasTableA
 
 		uint32_t packedWord;
 		entryAcc.template get<uint32_t, codomain_type>(bin, packedWord);
-		return remainder < decoder::template getStayProb<scalar_type>(packedWord) ? bin : codomain_type(decoder::getTarget(packedWord));
+		return hlsl::select(remainder < decoder::template getStayProb<scalar_type>(packedWord), bin, codomain_type(decoder::getTarget(packedWord)));
 	}
 
 	codomain_type generate(const domain_type u, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC

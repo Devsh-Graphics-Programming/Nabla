@@ -7,9 +7,23 @@
 
 #include <nbl/builtin/hlsl/cpp_compat.hlsl>
 #include <nbl/builtin/hlsl/cpp_compat/intrinsics.hlsl>
+#include <nbl/builtin/hlsl/bit.hlsl>
 #include <nbl/builtin/hlsl/concepts/core.hlsl>
 #include <nbl/builtin/hlsl/sampling/lightcut_tree/node.hlsl>
 #include <nbl/builtin/hlsl/sampling/lightcut_tree/weight.hlsl>
+
+// internal levels that must remain below a node for the early stop to fire there; 0 lets it fire anywhere
+#ifndef NBL_LIGHTCUT_TREE_STOP_MIN_LEVELS_BELOW
+#define NBL_LIGHTCUT_TREE_STOP_MIN_LEVELS_BELOW 0
+#endif // NBL_LIGHTCUT_TREE_STOP_MIN_LEVELS_BELOW
+// 1: the early stop also needs every live child far for its size, radius^2 < FAR_RATIO_SQ * distance^2 from the shading point
+#ifndef NBL_LIGHTCUT_TREE_STOP_FAR_GATE
+#define NBL_LIGHTCUT_TREE_STOP_FAR_GATE 0
+#endif // NBL_LIGHTCUT_TREE_STOP_FAR_GATE
+#ifndef NBL_LIGHTCUT_TREE_STOP_FAR_RATIO_SQ
+#define NBL_LIGHTCUT_TREE_STOP_FAR_RATIO_SQ 0.1
+#endif // NBL_LIGHTCUT_TREE_STOP_FAR_RATIO_SQ
+#define NBL_LIGHTCUT_TREE_STOP_FAR_GATED (NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED && NBL_LIGHTCUT_TREE_STOP_FAR_GATE)
 
 namespace nbl
 {
@@ -18,9 +32,7 @@ namespace hlsl
 namespace sampling
 {
 
-// No-op SubtreeAliasAccessor for callers that don't enable any early-stop criterion. sample() is
-// dead code in that case (gated by #if NBL_LIGHTCUT_TREE_PDF_FLOOR_ENABLED / STOP_MAX_RATIO_ENABLED),
-// so this stub is sufficient to satisfy the template signature without paying for the accessor.
+// no-op SubtreeAliasAccessor for samplers without an early-stop criterion, which never call it
 template<typename T, typename Codomain>
 struct NoSubtreeAliasAccessor
 {
@@ -30,19 +42,24 @@ struct NoSubtreeAliasAccessor
       return r;
    }
 
-   void sample(Codomain W, T u, NBL_REF_ARG(Codomain) outLeafArrayIdx, NBL_REF_ARG(T) outPdf) NBL_CONST_MEMBER_FUNC
+   void sample(Codomain subtreeRoot, T u, NBL_REF_ARG(Codomain) outLeafArrayIdx, NBL_REF_ARG(T) outPdf) NBL_CONST_MEMBER_FUNC
    {
       outLeafArrayIdx = Codomain(0);
       outPdf          = T(0);
    }
 
-   // Backward counterpart of sample(), called by backwardPdf's MAX_RATIO mirror. Dead code under
-   // the same gating as sample() (only reached when an early-stop criterion is enabled), so the
-   // stub returns 0.
-   T backwardPdf(Codomain W, Codomain leafArrayIdx) NBL_CONST_MEMBER_FUNC { return T(0); }
+   T backwardPdf(Codomain subtreeRoot, Codomain leafArrayIdx) NBL_CONST_MEMBER_FUNC { return T(0); }
 };
 
-template<typename T, typename Codomain, typename NodeAccessor, typename LeafAccessor, typename SubtreeAliasAccessor, uint32_t Mode NBL_PRIMARY_REQUIRES(concepts::FloatingPointScalar<T>&& concepts::UnsignedIntegralScalar<Codomain>)
+template<typename Codomain, typename Cache, uint32_t K>
+struct LightcutTreeBatch
+{
+   Codomain heapIndex[K];
+   Cache    cache[K];
+};
+
+// Arity is the heap's branching factor, 2, 4 or 8: children of node sit at Arity*node+1 .. Arity*node+Arity.
+template<typename T, typename Codomain, typename NodeAccessor, typename LeafAccessor, typename SubtreeAliasAccessor, uint32_t Mode, uint32_t Arity = NBL_LIGHTCUT_TREE_ARITY NBL_PRIMARY_REQUIRES(concepts::FloatingPointScalar<T>&& concepts::UnsignedIntegralScalar<Codomain>)
 struct StochasticLightcutTreeSampler
 {
    using scalar_type   = T;
@@ -51,13 +68,47 @@ struct StochasticLightcutTreeSampler
    using density_type  = scalar_type;
    using weight_type   = density_type;
    using point_type    = vector<T, 3>;
-   using wide_node_t   = LightcutTreeWideNode<T>;
+   using wide_node_t   = LightcutTreeWideNode<T, Arity>;
    using leaf_t        = LightcutTreeLeaf<T>;
+
+   // Log2Arity below and the 8-bit childLeafMask only cover these
+   static_assert(Arity == 2u || Arity == 4u || Arity == 8u, "the light tree's Arity must be 2, 4 or 8");
+   NBL_CONSTEXPR_STATIC_INLINE uint32_t Log2Arity = (Arity == 8u) ? 3u : ((Arity == 4u) ? 2u : 1u);
+   // an Arity-ary heap over a 32-bit index is at most this deep: 32 levels at Arity 2, 16 at 4, 11 at 8
+   NBL_CONSTEXPR_STATIC_INLINE uint32_t MaxDepth = (32u + Log2Arity - 1u) / Log2Arity;
+#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+   // the largest of Arity weights is never below their mean, so a ratio <= 1/Arity can never stop
+   static_assert(NBL_LIGHTCUT_TREE_STOP_MAX_RATIO * Arity > 1.0, "NBL_LIGHTCUT_TREE_STOP_MAX_RATIO must exceed 1/Arity or the early stop never fires");
+
+   // the heap is complete, so the internal node count fixes the depth of the leaf level
+   uint32_t leafDepth() NBL_CONST_MEMBER_FUNC
+   {
+      return _static_cast<uint32_t>(hlsl::findMSB(firstLeafIdx * codomain_type(Arity - 1u) + codomain_type(1))) / Log2Arity;
+   }
+
+   // a stop with fewer internal levels left below it than this skips fewer node fetches than the alias pick costs
+   static bool stopAllowedAt(const uint32_t depth, const uint32_t leafLevel)
+   {
+      return depth + 1u + uint32_t(NBL_LIGHTCUT_TREE_STOP_MIN_LEVELS_BELOW) <= leafLevel;
+   }
+#endif // NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+#if NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+   // Near the shading point the child bounds saturate to power only and look even, though the leaves below differ a lot,
+   // so the power-only subtree alias may only take over clusters that are small in angle. A dead padding child does not block.
+   static bool childIsFar(NBL_CONST_REF_ARG(LightcutTreeChild<T>) c, const point_type x)
+   {
+      const point_type d = c.center - x;
+      return hlsl::select(c.power > T(0), hlsl::dot(c.halfExtent, c.halfExtent) < T(NBL_LIGHTCUT_TREE_STOP_FAR_RATIO_SQ) * hlsl::dot(d, d), true);
+   }
+#endif // NBL_LIGHTCUT_TREE_STOP_FAR_GATED
 
    struct cache_type
    {
       density_type pdf; // pdf of the picked leaf
       leaf_t       leaf; // precise bbox + emitter id, so callers don't re-tap
+#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+      uint32_t stopDepth; // level that handed off to the subtree alias, ~0u when the descent reached a leaf
+#endif // NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
    };
 
    static StochasticLightcutTreeSampler create(
@@ -79,9 +130,237 @@ struct StochasticLightcutTreeSampler
       return generate(u_in, cache);
    }
 
+   // a node's child weights and leaf mask, evaluated once when several draws start at the same node
+   struct level_type
+   {
+      density_type ws[Arity];
+      density_type wSum;
+      uint32_t     childLeafMask;
+#if NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+      bool allChildrenFar;
+#endif // NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+   };
+
+   level_type evaluateLevel(const codomain_type node) NBL_CONST_MEMBER_FUNC
+   {
+      wide_node_t w;
+      nodeAcc.template get<wide_node_t, codomain_type>(node, w);
+      level_type level;
+      level.wSum = density_type(0);
+#if NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+      level.allChildrenFar = true;
+#endif // NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+      const point_type x = shadingPoint - w.origin;
+      // Unrolled so ws[] scalarises into registers.
+      NBL_UNROLL
+      for (uint32_t s = 0u; s < Arity; ++s)
+      {
+         level.ws[s] = LightcutTreeChildWeight<T, Mode>::compute(w.children[s], x, shadingNormal);
+         level.wSum += level.ws[s];
+#if NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+         level.allChildrenFar = hlsl::select(childIsFar(w.children[s], x), level.allChildrenFar, false);
+#endif // NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+      }
+      level.childLeafMask = w.childLeafMask;
+      return level;
+   }
+
+   // the root level every draw starts from, shared by stratified draws of one shading point; a single-leaf tree has none
+   level_type evaluateRoot() NBL_CONST_MEMBER_FUNC
+   {
+      if (firstLeafIdx == codomain_type(0))
+      {
+         level_type none;
+         NBL_UNROLL
+         for (uint32_t s = 0u; s < Arity; ++s)
+            none.ws[s] = density_type(0);
+         none.wSum          = density_type(0);
+         none.childLeafMask = 0u;
+#if NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+         none.allChildrenFar = false;
+#endif // NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+         return none;
+      }
+      return evaluateLevel(codomain_type(0));
+   }
+
+   codomain_type pickChild(NBL_CONST_REF_ARG(level_type) level, const codomain_type node, NBL_REF_ARG(domain_type) xi, NBL_REF_ARG(density_type) pdf, NBL_REF_ARG(bool) childIsLeaf) NBL_CONST_MEMBER_FUNC
+   {
+      // slot = prefix sums <= t: zero-weight children repeat a prefix so are never picked, the clamp covers t past wSum
+      density_type c[Arity];
+      c[0] = level.ws[0];
+      NBL_UNROLL
+      for (uint32_t s = 1u; s < Arity; ++s)
+         c[s] = c[s - 1u] + level.ws[s];
+      const density_type t       = xi * level.wSum;
+      uint32_t           slot    = 0u;
+      uint32_t           lastPos = 0u;
+      NBL_UNROLL
+      for (uint32_t s = 0u; s < Arity - 1u; ++s)
+         slot += hlsl::select(t >= c[s], 1u, 0u);
+      NBL_UNROLL
+      for (uint32_t s = 0u; s < Arity; ++s)
+         lastPos = hlsl::select(level.ws[s] > density_type(0), s, lastPos);
+      slot = hlsl::min(slot, lastPos);
+
+      density_type wPick = level.ws[0];
+      density_type cPrev = density_type(0);
+      NBL_UNROLL
+      for (uint32_t s = 1u; s < Arity; ++s)
+      {
+         const bool isSlot = slot == s;
+         wPick = hlsl::select(isSlot, level.ws[s], wPick);
+         cPrev = hlsl::select(isSlot, c[s - 1u], cPrev);
+      }
+
+      // clamp: t - cPrev overshoots wPick on the fallback.
+      xi = hlsl::select(wPick > density_type(0), hlsl::clamp((t - cPrev) / wPick, domain_type(0), domain_type(1)), domain_type(0));
+      pdf *= wPick / level.wSum;
+
+      childIsLeaf = (level.childLeafMask & (1u << slot)) != 0u;
+      return codomain_type(Arity) * node + codomain_type(1u) + codomain_type(slot);
+   }
+
    codomain_type generate(const domain_type u_in, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
    {
+      return generate(u_in, evaluateRoot(), cache);
+   }
+
+   // K draws from one shading point descended level by level together, so each level's K node loads are in flight at once
+   template<uint32_t K>
+   LightcutTreeBatch<codomain_type, cache_type, K> generateBatch(const domain_type u[K], NBL_CONST_REF_ARG(level_type) root) NBL_CONST_MEMBER_FUNC
+   {
+      LightcutTreeBatch<codomain_type, cache_type, K> batch;
+#if NBL_LIGHTCUT_TREE_PDF_FLOOR_ENABLED
+      NBL_UNROLL
+      for (uint32_t k = 0u; k < K; ++k)
+         batch.heapIndex[k] = generate(u[k], root, batch.cache[k]);
+#else
+      if (firstLeafIdx == codomain_type(0))
+      {
+         leaf_t leaf;
+         leafAcc.template get<leaf_t, codomain_type>(codomain_type(0), leaf);
+         NBL_UNROLL
+         for (uint32_t k = 0u; k < K; ++k)
+         {
+            batch.cache[k].leaf = leaf;
+            batch.cache[k].pdf  = density_type(1);
+#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+            batch.cache[k].stopDepth = ~0u;
+#endif // NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+            batch.heapIndex[k] = codomain_type(0);
+         }
+         return batch;
+      }
+
+      codomain_type node[K];
+      domain_type   xi[K];
+      density_type  pdf[K];
+      bool          live[K];
+#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+      uint32_t stopDepth[K];
+#endif // NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+      NBL_UNROLL
+      for (uint32_t k = 0u; k < K; ++k)
+      {
+         node[k] = codomain_type(0);
+         xi[k]   = u[k];
+         pdf[k]  = density_type(1);
+         live[k] = root.wSum > density_type(0);
+#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+         stopDepth[k] = ~0u;
+#endif // NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+      }
+
+#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+      const uint32_t leafLevel = leafDepth();
+#endif // NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+      // the heap is complete, so every draw still descending reaches the leaf level at the same step
+      NBL_HLSL_LOOP
+      for (uint32_t step = 0u; step < MaxDepth; ++step)
+      {
+#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+         const bool canStop = stopAllowedAt(step, leafLevel);
+#endif // NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+         level_type level[K];
+         NBL_UNROLL
+         for (uint32_t k = 0u; k < K; ++k)
+         {
+            if (step == 0u)
+               level[k] = root;
+            else
+               level[k] = evaluateLevel(node[k]);
+         }
+
+         bool atLeaf    = false;
+         bool anyActive = false;
+         NBL_UNROLL
+         for (uint32_t k = 0u; k < K; ++k)
+         {
+            live[k] = hlsl::select(live[k], level[k].wSum > density_type(0), false);
+#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+            // generate()'s "no clear winner" test; a stopped draw keeps its node, xi and pdf for the alias pick after the loop
+            density_type wMax = level[k].ws[0];
+            NBL_UNROLL
+            for (uint32_t s = 1u; s < Arity; ++s)
+               wMax = hlsl::max(wMax, level[k].ws[s]);
+            const bool descending = hlsl::select(live[k], stopDepth[k] == ~0u, false);
+            bool       fires      = hlsl::select(canStop, wMax < density_type(NBL_LIGHTCUT_TREE_STOP_MAX_RATIO) * level[k].wSum, false);
+#if NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+            fires = hlsl::select(level[k].allChildrenFar, fires, false);
+#endif // NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+            stopDepth[k]          = hlsl::select(descending, hlsl::select(fires, step, ~0u), stopDepth[k]);
+            const bool active     = hlsl::select(descending, stopDepth[k] == ~0u, false);
+#else
+            const bool active = live[k];
+#endif // NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+            domain_type         xiNext  = xi[k];
+            density_type        pdfNext = pdf[k];
+            bool                childIsLeaf;
+            const codomain_type child = pickChild(level[k], node[k], xiNext, pdfNext, childIsLeaf);
+            node[k]   = hlsl::select(active, child, node[k]);
+            xi[k]     = hlsl::select(active, xiNext, xi[k]);
+            pdf[k]    = hlsl::select(active, pdfNext, pdf[k]);
+            atLeaf    = hlsl::select(active, childIsLeaf, atLeaf);
+            anyActive = hlsl::select(active, true, anyActive);
+         }
+         if (atLeaf || !anyActive)
+            break;
+      }
+
+      NBL_UNROLL
+      for (uint32_t k = 0u; k < K; ++k)
+      {
+         codomain_type leafArr = node[k] - firstLeafIdx;
+#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+         if (hlsl::select(live[k], stopDepth[k] != ~0u, false))
+         {
+            codomain_type aliasLeafArr;
+            density_type  aliasPdf;
+            subtreeAcc.sample(node[k], xi[k], aliasLeafArr, aliasPdf);
+            live[k] = aliasPdf > density_type(0);
+            leafArr = aliasLeafArr;
+            pdf[k] *= aliasPdf;
+         }
+         batch.cache[k].stopDepth = stopDepth[k];
+#endif // NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+         leaf_t leaf;
+         leafAcc.template get<leaf_t, codomain_type>(hlsl::select(live[k], leafArr, codomain_type(0)), leaf);
+         batch.cache[k].leaf = leaf;
+         batch.cache[k].pdf  = hlsl::select(live[k], pdf[k], density_type(0));
+         batch.heapIndex[k]  = hlsl::select(live[k], firstLeafIdx + leafArr, ~codomain_type(0));
+      }
+#endif // NBL_LIGHTCUT_TREE_PDF_FLOOR_ENABLED
+      return batch;
+   }
+
+   // generate from an already evaluated root level
+   codomain_type generate(const domain_type u_in, NBL_CONST_REF_ARG(level_type) root, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
+   {
       cache.pdf = density_type(0);
+#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+      cache.stopDepth = ~0u;
+#endif // NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
       // Single-leaf tree: no internal nodes, leaf sits at heap 0.
       if (firstLeafIdx == codomain_type(0))
       {
@@ -92,24 +371,24 @@ struct StochasticLightcutTreeSampler
          return codomain_type(0);
       }
 
-      codomain_type W   = codomain_type(0);
-      density_type  pdf = density_type(1);
-      domain_type   xi  = u_in;
-      // 16 is a hard bound: a 4-ary heap over a 32-bit index is at most 16 deep.
-      // The fallback return handles malformed trees that never set a leaf bit.
+      codomain_type node  = codomain_type(0);
+      density_type  pdf   = density_type(1);
+      domain_type   xi    = u_in;
+      level_type    level = root;
+#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+      const uint32_t leafLevel = leafDepth();
+#endif // NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+      // the fallback return handles malformed trees that never set a leaf bit
       NBL_HLSL_LOOP
-      for (uint32_t step = 0u; step < 16u; ++step)
+      for (uint32_t step = 0u; step < MaxDepth; ++step)
       {
 #if NBL_LIGHTCUT_TREE_PDF_FLOOR_ENABLED
-         // Cumulative pdf dropped low enough that 1/pdf variance dominates whatever
-         // discrimination the next weighted step could add. Delegate to the per-subtree
-         // alias table: O(1) power-weighted pick over W's leaves, multiplied into the
-         // already-accumulated descent pdf.
+         // pdf low enough that 1/pdf variance dominates: pick from node's subtree alias table instead
          if (step > 0u && pdf < density_type(NBL_LIGHTCUT_TREE_PDF_FLOOR))
          {
             codomain_type aliasLeafArr;
             density_type  aliasPdf;
-            subtreeAcc.sample(W, xi, aliasLeafArr, aliasPdf);
+            subtreeAcc.sample(node, xi, aliasLeafArr, aliasPdf);
             if (!(aliasPdf > density_type(0)))
                return ~codomain_type(0);
             leaf_t leaf;
@@ -119,27 +398,29 @@ struct StochasticLightcutTreeSampler
             return firstLeafIdx + aliasLeafArr;
          }
 #endif
-         wide_node_t w;
-         nodeAcc.template get<wide_node_t, codomain_type>(W, w);
-
-         const density_type w0   = LightcutTreeChildWeight<T, Mode>::compute(w.children[0], shadingPoint, shadingNormal);
-         const density_type w1   = LightcutTreeChildWeight<T, Mode>::compute(w.children[1], shadingPoint, shadingNormal);
-         const density_type w2   = LightcutTreeChildWeight<T, Mode>::compute(w.children[2], shadingPoint, shadingNormal);
-         const density_type w3   = LightcutTreeChildWeight<T, Mode>::compute(w.children[3], shadingPoint, shadingNormal);
-         const density_type wSum = w0 + w1 + w2 + w3;
+         // the root level comes in evaluated
+         if (step > 0u)
+            level = evaluateLevel(node);
+         const density_type wSum = level.wSum;
          if (!(wSum > density_type(0)))
             return ~codomain_type(0);
 
 #if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
-         // Estevez-Kulla "no clear winner": the largest child weight is less than the
-         // stop-threshold fraction of wSum, so the next weighted pick is mostly noise.
-         // Delegate to W's subtree alias instead.
-         const density_type wMax = hlsl::max(hlsl::max(w0, w1), hlsl::max(w2, w3));
-         if (wMax < density_type(NBL_LIGHTCUT_TREE_STOP_MAX_RATIO) * wSum)
+         // no child dominates, so pick from node's subtree alias table
+         density_type wMax = level.ws[0];
+         NBL_UNROLL
+         for (uint32_t s = 1u; s < Arity; ++s)
+            wMax = hlsl::max(wMax, level.ws[s]);
+         bool fires = hlsl::select(stopAllowedAt(step, leafLevel), wMax < density_type(NBL_LIGHTCUT_TREE_STOP_MAX_RATIO) * wSum, false);
+#if NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+         fires = hlsl::select(level.allChildrenFar, fires, false);
+#endif // NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+         if (fires)
          {
+            cache.stopDepth = step;
             codomain_type aliasLeafArr;
             density_type  aliasPdf;
-            subtreeAcc.sample(W, xi, aliasLeafArr, aliasPdf);
+            subtreeAcc.sample(node, xi, aliasLeafArr, aliasPdf);
             if (!(aliasPdf > density_type(0)))
                return ~codomain_type(0);
             leaf_t leaf;
@@ -148,36 +429,10 @@ struct StochasticLightcutTreeSampler
             cache.pdf  = pdf * aliasPdf;
             return firstLeafIdx + aliasLeafArr;
          }
-#endif
+#endif // NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
 
-         // CDF pick with rescale (branchless).
-         const density_type t  = xi * wSum;
-         const density_type t1 = t - w0;
-         const density_type t2 = t1 - w1;
-         const density_type t3 = t2 - w2;
-         const bool         m0 = t < w0;
-         const bool         m1 = t1 < w1;
-         const bool         m2 = t2 < w2;
-
-         // Fallback must be the last child with w > 0 (wSum > 0 guarantees one): rounding can
-         // push t past w0+w1+w2 with w3 == 0 (padding/culled), and that child need not exist.
-         const bool         p1      = w1 > density_type(0);
-         const bool         p2      = w2 > density_type(0);
-         const bool         p3      = w3 > density_type(0);
-         const uint32_t     lastPos = hlsl::select(p3, 3u, hlsl::select(p2, 2u, hlsl::select(p1, 1u, 0u)));
-         const density_type wLast   = hlsl::select(p3, w3, hlsl::select(p2, w2, hlsl::select(p1, w1, w0)));
-         const density_type tLast   = hlsl::select(p3, t3, hlsl::select(p2, t2, hlsl::select(p1, t1, t)));
-
-         const uint32_t     slot  = hlsl::select(m0, 0u, hlsl::select(m1, 1u, hlsl::select(m2, 2u, lastPos)));
-         const density_type wPick = hlsl::select(m0, w0, hlsl::select(m1, w1, hlsl::select(m2, w2, wLast)));
-         const density_type tLoc  = hlsl::select(m0, t, hlsl::select(m1, t1, hlsl::select(m2, t2, tLast)));
-
-         // clamp: tLoc overshoots wPick on that fallback.
-         xi = (wPick > density_type(0)) ? hlsl::clamp(tLoc / wPick, domain_type(0), domain_type(1)) : domain_type(0);
-         pdf *= wPick / wSum;
-
-         const codomain_type childHeap   = codomain_type(4u) * W + codomain_type(1u) + codomain_type(slot);
-         const bool          childIsLeaf = (w.childLeafMask & (1u << slot)) != 0u;
+         bool                childIsLeaf;
+         const codomain_type childHeap = pickChild(level, node, xi, pdf, childIsLeaf);
          if (childIsLeaf)
          {
             leaf_t leaf;
@@ -186,7 +441,7 @@ struct StochasticLightcutTreeSampler
             cache.pdf  = pdf;
             return childHeap;
          }
-         W = childHeap;
+         node = childHeap;
       }
       return ~codomain_type(0);
    }
@@ -202,19 +457,19 @@ struct StochasticLightcutTreeSampler
       if (firstLeafIdx == codomain_type(0))
          return density_type(0);
 
-#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
+#if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED || NBL_LIGHTCUT_TREE_PDF_FLOOR_ENABLED
       // The scored leaf's array index, what the subtree alias indexes by.
       const codomain_type leafArrayIdx = leafHeapIdx - firstLeafIdx;
 #endif
 
-      // Pack the leaf->root slot sequence; shifting left each step puts the root's slot in the low pair.
-      // parent(h) = (h-1)/4 < h for h >= 1, so this always reaches the root.
-      uint32_t pathBits = 0u;
-      uint32_t depth    = 0u;
+      // leaf->root slot sequence, root's slot in the low bits; 64 bits hold every level up to MaxDepth
+      const uint32_t log2Arity = Log2Arity;
+      uint64_t       pathBits  = 0ull;
+      uint32_t       depth     = 0u;
       NBL_HLSL_LOOP
-      for (codomain_type t = leafHeapIdx; t != codomain_type(0); t = (t - codomain_type(1)) / codomain_type(4))
+      for (codomain_type t = leafHeapIdx; t != codomain_type(0); t = (t - codomain_type(1)) / codomain_type(Arity))
       {
-         pathBits = (pathBits << 2u) | uint32_t((t - codomain_type(1)) & codomain_type(3));
+         pathBits = (pathBits << log2Arity) | uint64_t((t - codomain_type(1)) & codomain_type(Arity - 1u));
          ++depth;
       }
 
@@ -223,8 +478,17 @@ struct StochasticLightcutTreeSampler
       NBL_HLSL_LOOP
       for (uint32_t level = 0u; level < depth; ++level)
       {
-         // Root's slot is the low pair (packed last); walk up the pairs as we descend.
-         const uint32_t slot = (pathBits >> (2u * level)) & 3u;
+#if NBL_LIGHTCUT_TREE_PDF_FLOOR_ENABLED
+         // generate()'s floor, tested at the same point (before node is evaluated): once the running pdf, accumulated
+         // with the same wSelf/wSum products as pickChild, drops below it the draw came from node's subtree alias
+         if (hlsl::select(level > 0u, pdf < density_type(NBL_LIGHTCUT_TREE_PDF_FLOOR), false))
+         {
+            const density_type aliasPdf = subtreeAcc.backwardPdf(node, leafArrayIdx);
+            return hlsl::select(aliasPdf > density_type(0), pdf * aliasPdf, density_type(0));
+         }
+#endif // NBL_LIGHTCUT_TREE_PDF_FLOOR_ENABLED
+         // Root's slot is the low group (packed last); walk up the groups as we descend.
+         const uint32_t slot = hlsl::bit_cast<uint32_t2>(pathBits >> (log2Arity * level)).x & (Arity - 1u);
 
          wide_node_t w;
          nodeAcc.template get<wide_node_t, codomain_type>(node, w);
@@ -234,26 +498,35 @@ struct StochasticLightcutTreeSampler
 #if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
          density_type wMax = density_type(0);
 #endif
+#if NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+         bool allChildrenFar = true;
+#endif // NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+         const point_type x = shadingPoint - w.origin;
          // Must unroll, same reason as the decode in packing.hlsl.
          NBL_UNROLL
-         for (uint32_t s = 0u; s < 4u; ++s)
+         for (uint32_t s = 0u; s < Arity; ++s)
          {
-            const density_type ws = LightcutTreeChildWeight<T, Mode>::compute(w.children[s], shadingPoint, shadingNormal);
+            const density_type ws = LightcutTreeChildWeight<T, Mode>::compute(w.children[s], x, shadingNormal);
             wSum += ws;
-            if (s == slot)
-               wSelf = ws;
+            wSelf = hlsl::select(s == slot, ws, wSelf);
 #if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
             wMax = hlsl::max(wMax, ws);
 #endif
+#if NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+            allChildrenFar = hlsl::select(childIsFar(w.children[s], x), allChildrenFar, false);
+#endif // NBL_LIGHTCUT_TREE_STOP_FAR_GATED
          }
          if (!(wSum > density_type(0)))
             return density_type(0);
 
 #if NBL_LIGHTCUT_TREE_STOP_MAX_RATIO_ENABLED
-         // Same "no clear winner" test generate() applies. The first (topmost) firing node is where
-         // generate() handed off to the subtree alias, so multiply that alias pdf and stop, the
-         // ratios already accumulated above are exactly generate()'s descent above the stop.
-         if (wMax < density_type(NBL_LIGHTCUT_TREE_STOP_MAX_RATIO) * wSum)
+         // generate()'s "no clear winner" test: the first node that fires is where it handed off to the subtree alias;
+         // the leaf's path length is the leaf level of the complete heap, so the depth gate matches generate()'s
+         bool fires = hlsl::select(stopAllowedAt(level, depth), wMax < density_type(NBL_LIGHTCUT_TREE_STOP_MAX_RATIO) * wSum, false);
+#if NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+         fires = hlsl::select(allChildrenFar, fires, false);
+#endif // NBL_LIGHTCUT_TREE_STOP_FAR_GATED
+         if (fires)
          {
             const density_type aliasPdf = subtreeAcc.backwardPdf(node, leafArrayIdx);
             if (!(aliasPdf > density_type(0)))
@@ -263,7 +536,7 @@ struct StochasticLightcutTreeSampler
 #endif
 
          pdf *= wSelf / wSum;
-         node = codomain_type(4u) * node + codomain_type(1u) + codomain_type(slot); // descend to the followed child
+         node = codomain_type(Arity) * node + codomain_type(1u) + codomain_type(slot); // descend to the followed child
       }
       return pdf;
    }

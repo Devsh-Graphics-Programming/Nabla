@@ -115,12 +115,9 @@ struct bound_t
             len = newLen;
             comp_step(accessor,testPoint);
         }
-        while (len)
-        {
-            // could unroll 3 times or more
+        // stop at one element, the final step below decides it; a pass at len 1 or 0 re-reads that same element
+        while (len > 1u)
             iteration(accessor);
-            iteration(accessor);
-        }
         comp_step(accessor,it,it+1u);
         return it;
     }

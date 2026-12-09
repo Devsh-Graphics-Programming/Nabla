@@ -42,14 +42,16 @@ struct ProjectedSphericalRectangle
    struct cache_type
    {
       typename Bilinear<scalar_type>::cache_type bilinearCache;
-      vector3_type L; // TODO: same as projected triangle w.r.t. UsePdfAsWeight==false
+      scalar_type sphrectPdf; // inner pdf at the warped point: 1/solidAngle, or the area-fallback Jacobian for small rects
+      scalar_type absNdotL; // UsePdfAsWeight==false only, in whichever frame the direction was generated
    };
 
    // Shared finalization for both create() overloads: builds the bilinear patch, the inner sphrect
    // sampler, and the UsePdfAsWeight=false extras. The two overloads differ only in how they
    // compute bxdfPdfAtVertex (worldspace corner normalizations vs local-frame rsqrt(lenSq)).
+   // rcpLenCorner = shapes::SphericalRectangle::cornerRcpLenFromLocal(sa.r0, extents), shared with __cornerCosines.
    static ProjectedSphericalRectangle<T, UsePdfAsWeight> create(NBL_CONST_REF_ARG(shapes::SphericalRectangle<T>) shape, NBL_CONST_REF_ARG(typename shapes::SphericalRectangle<T>::solid_angle_type) sa,
-      const vector4_type bxdfPdfAtVertex, const vector3_type _receiverNormal)
+      const vector4_type bxdfPdfAtVertex, const vector4_type rcpLenCorner, const vector3_type _receiverNormal)
    {
       ProjectedSphericalRectangle<T, UsePdfAsWeight> retval;
       retval.bilinearPatch = Bilinear<scalar_type>::create(bxdfPdfAtVertex);
@@ -57,11 +59,20 @@ struct ProjectedSphericalRectangle
       retval.sphrect = SphericalRectangle<T>::create(shape.basis, sa, shape.extents);
       NBL_IF_CONSTEXPR(!UsePdfAsWeight)
       {
-         retval.receiverNormal     = _receiverNormal;
-         const vector3_type nLocal = hlsl::mul(shape.basis, _receiverNormal);
-         retval.projSolidAngle     = shape.projectedSolidAngleFromLocal(sa.r0, nLocal);
+         retval.receiverNormal      = _receiverNormal;
+         retval.receiverNormalLocal = hlsl::mul(shape.basis, _receiverNormal);
+         // MIS-only denominator; <true> swaps the 4 acos for acos_csc_approx (consistent both sides, so unbiased).
+         retval.projSolidAngle      = shapes::SphericalRectangle<T>::template projectedSolidAngleFromPrecomputed<false>(sa, shape.extents, rcpLenCorner, retval.receiverNormalLocal);
       }
       return retval;
+   }
+
+   // floor relative to the brightest corner: below-horizon corners clamp to 0 and would collapse the patch into 1/pdf fireflies
+   static vector4_type __floorCorners(const vector4_type corners)
+   {
+      const scalar_type relativeFloor = _static_cast<scalar_type>(1.0 / 16.0);
+      const scalar_type peak          = hlsl::max(hlsl::max(corners.x, corners.y), hlsl::max(corners.z, corners.w));
+      return hlsl::max(corners, hlsl::promote<vector4_type>(peak * relativeFloor));
    }
 
    // Shouldn't produce NAN if all corners have 0 proj solid angle due to min density adds/clamps in the linear sampler
@@ -80,33 +91,24 @@ struct ProjectedSphericalRectangle
          hlsl::dot(hlsl::normalize(c2), _receiverNormal),
          hlsl::dot(hlsl::normalize(c3), _receiverNormal));
       const scalar_type minimumProjSolidAngle = _static_cast<scalar_type>(0.0);
-      const vector4_type bxdfPdfAtVertex      = math::conditionalAbsOrMax(_receiverWasBSDF, dots, hlsl::promote<vector4_type>(minimumProjSolidAngle));
+      const vector4_type bxdfPdfAtVertex      = __floorCorners(math::conditionalAbsOrMax(_receiverWasBSDF, dots, hlsl::promote<vector4_type>(minimumProjSolidAngle)));
 
       const shapes::SphericalRectangle<T> shape                         = shapes::SphericalRectangle<T>::create(compressed);
       const typename shapes::SphericalRectangle<T>::solid_angle_type sa = shape.solidAngle(observer);
-      return create(shape, sa, bxdfPdfAtVertex, _receiverNormal);
+      return create(shape, sa, bxdfPdfAtVertex, shapes::SphericalRectangle<T>::cornerRcpLenFromLocal(sa.r0, shape.extents), _receiverNormal);
    }
 
-   // dot(normalize(corner_i), n) in the rectangle frame, one rsqrt<vec4> for all 4; bilinear order v00, v10, v01, v11
-   static vector4_type __cornerCosines(const vector3_type r0, const vector2_type extents, const vector3_type n, const bool _receiverWasBSDF)
+   // dot(normalize(corner_i), n) in the rectangle frame from the shared corner rsqrt; bilinear order v00, v10, v01, v11
+   static vector4_type __cornerCosines(const vector3_type r0, const vector2_type extents, const vector4_type rcpLenCorner, const vector3_type n, const bool _receiverWasBSDF)
    {
-      const scalar_type r1x      = r0.x + extents.x;
-      const scalar_type r1y      = r0.y + extents.y;
       const scalar_type base_dot = hlsl::dot(r0, n);
       const scalar_type dx       = extents.x * n.x;
       const scalar_type dy       = extents.y * n.y;
       const vector4_type dots    = vector4_type(base_dot, base_dot + dx, base_dot + dy, base_dot + dx + dy);
 
-      const scalar_type r0zSq  = r0.z * r0.z;
-      const vector4_type lenSq = vector4_type(
-                                    r0.x * r0.x + r0.y * r0.y,
-                                    r1x * r1x + r0.y * r0.y,
-                                    r0.x * r0.x + r1y * r1y,
-                                    r1x * r1x + r1y * r1y) +
-         hlsl::promote<vector4_type>(r0zSq);
-
+      // rcpLenCorner is in corner order (x0y0, x1y0, x1y1, x0y1); bilinear wants (x0y0, x1y0, x0y1, x1y1)
       const scalar_type minimumProjSolidAngle = _static_cast<scalar_type>(0.0);
-      return math::conditionalAbsOrMax(_receiverWasBSDF, dots * hlsl::rsqrt<vector4_type>(lenSq), hlsl::promote<vector4_type>(minimumProjSolidAngle));
+      return __floorCorners(math::conditionalAbsOrMax(_receiverWasBSDF, dots * rcpLenCorner.xywz, hlsl::promote<vector4_type>(minimumProjSolidAngle)));
    }
 
    // Shouldn't produce NAN if all corners have 0 proj solid angle due to min density adds/clamps in the linear sampler
@@ -114,7 +116,8 @@ struct ProjectedSphericalRectangle
    {
       const vector3_type n                                              = hlsl::mul(shape.basis, _receiverNormal);
       const typename shapes::SphericalRectangle<T>::solid_angle_type sa = shape.solidAngle(observer);
-      return create(shape, sa, __cornerCosines(sa.r0, shape.extents, n, _receiverWasBSDF), _receiverNormal);
+      const vector4_type rcpLenCorner                                   = shapes::SphericalRectangle<T>::cornerRcpLenFromLocal(sa.r0, shape.extents);
+      return create(shape, sa, __cornerCosines(sa.r0, shape.extents, rcpLenCorner, n, _receiverWasBSDF), rcpLenCorner, _receiverNormal);
    }
 
    // Orthonormal basis + local r0 (observer at 0) straight in: no normalize/cross round-trip through CompressedSphericalRectangle
@@ -126,17 +129,19 @@ struct ProjectedSphericalRectangle
       shape.extents = extents;
       const vector3_type n                                              = hlsl::mul(basis, _receiverNormal);
       const typename shapes::SphericalRectangle<T>::solid_angle_type sa = shapes::SphericalRectangle<T>::solidAngleFromLocal(r0, extents);
-      return create(shape, sa, __cornerCosines(r0, extents, n, _receiverWasBSDF), _receiverNormal);
+      const vector4_type rcpLenCorner                                   = shapes::SphericalRectangle<T>::cornerRcpLenFromLocal(r0, extents);
+      return create(shape, sa, __cornerCosines(r0, extents, rcpLenCorner, n, _receiverWasBSDF), rcpLenCorner, _receiverNormal);
    }
 
    // returns a normalized 3D direction in the local frame
    codomain_type generateNormalizedLocal(const domain_type u, NBL_REF_ARG(cache_type) cache, NBL_REF_ARG(scalar_type) hitDist) NBL_CONST_MEMBER_FUNC
    {
       const vector2_type warped = bilinearPatch.generate(u, cache.bilinearCache);
-      typename SphericalRectangle<scalar_type>::cache_type sphrectCache; // there's nothing in the cache
+      typename SphericalRectangle<scalar_type>::cache_type sphrectCache;
       const vector3_type dir = sphrect.generateNormalizedLocal(warped, sphrectCache, hitDist);
+      cache.sphrectPdf       = sphrectCache.pdf;
       NBL_IF_CONSTEXPR(!UsePdfAsWeight)
-         cache.L = hlsl::mul(hlsl::transpose(sphrect.basis), dir);
+         cache.absNdotL = hlsl::abs(hlsl::dot(dir, receiverNormalLocal));
       return dir;
    }
 
@@ -144,10 +149,11 @@ struct ProjectedSphericalRectangle
    codomain_type generateUnnormalized(const domain_type u, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
    {
       const vector2_type warped = bilinearPatch.generate(u, cache.bilinearCache);
-      typename SphericalRectangle<scalar_type>::cache_type sphrectCache; // there's nothing in the cache
+      typename SphericalRectangle<scalar_type>::cache_type sphrectCache;
       const vector3_type dir = sphrect.generateUnnormalized(warped, sphrectCache);
+      cache.sphrectPdf       = sphrectCache.pdf;
       NBL_IF_CONSTEXPR(!UsePdfAsWeight)
-         cache.L = dir * hlsl::rsqrt(hlsl::dot(dir, dir));
+         cache.absNdotL = hlsl::abs(hlsl::dot(dir, receiverNormal)) * hlsl::rsqrt(hlsl::dot(dir, dir));
       return dir;
    }
 
@@ -155,23 +161,24 @@ struct ProjectedSphericalRectangle
    codomain_type generate(const domain_type u, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
    {
       const vector2_type warped = bilinearPatch.generate(u, cache.bilinearCache);
-      typename SphericalRectangle<scalar_type>::cache_type sphrectCache; // there's nothing in the cache
+      typename SphericalRectangle<scalar_type>::cache_type sphrectCache;
       const vector3_type dir = sphrect.generate(warped, sphrectCache);
+      cache.sphrectPdf       = sphrectCache.pdf;
       NBL_IF_CONSTEXPR(!UsePdfAsWeight)
-      cache.L = dir;
+         cache.absNdotL = hlsl::abs(hlsl::dot(dir, receiverNormal));
       return dir;
    }
 
    density_type forwardPdf(const domain_type u, const cache_type cache) NBL_CONST_MEMBER_FUNC
    {
-      return bilinearPatch.forwardPdf(u, cache.bilinearCache) / sphrect.solidAngle;
+      return bilinearPatch.forwardPdf(u, cache.bilinearCache) * cache.sphrectPdf;
    }
 
    weight_type forwardWeight(const domain_type u, const cache_type cache) NBL_CONST_MEMBER_FUNC
    {
       NBL_IF_CONSTEXPR(UsePdfAsWeight)
          return forwardPdf(u, cache);
-      return backwardWeight(cache.L);
+      return cache.absNdotL / projSolidAngle;
    }
 
    // Unimplemented
@@ -198,6 +205,7 @@ struct ProjectedSphericalRectangle
    Bilinear<scalar_type> bilinearPatch;
    // TODO: same as projected triangle w.r.t. UsePdfAsWeight==false
    vector3_type receiverNormal;
+   vector3_type receiverNormalLocal; // receiverNormal in sphrect.basis, for generateNormalizedLocal's cached cosine
    scalar_type projSolidAngle;
 };
 

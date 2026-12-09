@@ -10,6 +10,7 @@
 #include <nbl/builtin/hlsl/math/functions.hlsl>
 #include <nbl/builtin/hlsl/math/angle_adding.hlsl>
 #include <nbl/builtin/hlsl/math/fast_acos.hlsl>
+#include <nbl/builtin/hlsl/shapes/spherical_triangle.hlsl> // acos_csc_approx
 
 namespace nbl
 {
@@ -92,6 +93,7 @@ struct SphericalRectangle
         vector3_type r0;
         vector4_type n_z;
         vector4_type cosGamma;
+        vector4_type rcpLenEdge; // 1/|cross(r_i, r_i+1)| up to the extent factor, edge order (y0, x1, y1, x0)
     };
 
     // TODO: take an observer already, this way we can precompute and store the `r0`, `denorm_n_z` and `rcpLen_denorm_n_z`
@@ -117,6 +119,7 @@ struct SphericalRectangle
 
         const vector4_type denorm_n_z = vector4_type(-r0.y, r0.x + _extents.x, r0.y + _extents.y, -r0.x);
         const vector4_type rcpLen_denorm_n_z = hlsl::rsqrt<vector4_type>(hlsl::promote<vector4_type>(r0.z * r0.z) + denorm_n_z * denorm_n_z);
+        result.rcpLenEdge = rcpLen_denorm_n_z;
         result.n_z = denorm_n_z * rcpLen_denorm_n_z;
         result.cosGamma = vector4_type(
             -result.n_z[0] * result.n_z[1],
@@ -144,27 +147,45 @@ struct SphericalRectangle
         return projectedSolidAngleFromLocal(hlsl::mul(basis, origin - observer), hlsl::mul(basis, receiverNormal));
     }
 
+    // 1/|corner| in corner order (x0,y0), (x1,y0), (x1,y1), (x0,y1)
+    static vector4_type cornerRcpLenFromLocal(const vector3_type r0, const vector2_type _extents)
+    {
+        const scalar_type x1 = r0.x + _extents.x;
+        const scalar_type y1 = r0.y + _extents.y;
+        const vector4_type lenSq = vector4_type(
+            r0.x * r0.x + r0.y * r0.y,
+            x1 * x1 + r0.y * r0.y,
+            x1 * x1 + y1 * y1,
+            r0.x * r0.x + y1 * y1
+        ) + hlsl::promote<vector4_type>(r0.z * r0.z);
+        return hlsl::rsqrt<vector4_type>(lenSq);
+    }
+
     // TODO: only take a `localN`
     scalar_type projectedSolidAngleFromLocal(const vector3_type r0, const vector3_type n) NBL_CONST_MEMBER_FUNC
     {
+        const scalar_type zSq = r0.z * r0.z;
+        solid_angle_type sa;
+        sa.r0 = r0;
+        sa.rcpLenEdge = hlsl::rsqrt<vector4_type>(vector4_type(zSq + r0.y * r0.y, zSq + (r0.x + extents.x) * (r0.x + extents.x), zSq + (r0.y + extents.y) * (r0.y + extents.y), zSq + r0.x * r0.x));
+        return projectedSolidAngleFromPrecomputed<false>(sa, extents, cornerRcpLenFromLocal(r0, extents), n);
+    }
+
+    // reuses the caller's edge and corner rsqrts; UseAcosCsc swaps acos for acos_csc_approx, an under-estimate fine for MIS-only use
+    template<bool UseAcosCsc = false>
+    static scalar_type projectedSolidAngleFromPrecomputed(NBL_CONST_REF_ARG(solid_angle_type) sa, const vector2_type _extents, const vector4_type rcpLen, const vector3_type n)
+    {
         // FUN FACT: `n_z` already holds Z coordinate the NORMALIZED `awayFromEdgePlane`, the non-zero coordinate absolute value is equal to `r0.z * rcpLen_denorm_n_z`
 // TODO: skip all this code until  just call `acos` on the `unnormDots`
-        const scalar_type x0 = r0.x, y0 = r0.y, z = r0.z;
-        const scalar_type x1 = x0 + extents.x;
-        const scalar_type y1 = y0 + extents.y;
-        const scalar_type ex = extents.x, ey = extents.y;
+        const scalar_type x0 = sa.r0.x, y0 = sa.r0.y, z = sa.r0.z;
+        const scalar_type x1 = x0 + _extents.x;
+        const scalar_type y1 = y0 + _extents.y;
         const scalar_type zSq = z * z;
 
         // Unnormalized cross products of adjacent corners (each has one zero component):
         //   cross(r0,r1) = ex*(0, z, -y0),  cross(r1,r2) = ey*(-z, 0, x1)
         //   cross(r2,r3) = ex*(0, -z, y1),  cross(r3,r0) = ey*(z, 0, -x0)
-        // |cross|^2: the ex/ey factors cancel in externalProducts (dot/|cross|)
-        const vector4_type crossLenSq = vector4_type(
-            zSq + y0 * y0,
-            zSq + x1 * x1,
-            zSq + y1 * y1,
-            zSq + x0 * x0
-        ); // TODO: this is already computed as `rcpLen_denorm_n_z`
+        // the ex/ey factors cancel in externalProducts (dot/|cross|), so |cross| is sa.rcpLenEdge's reciprocal
 
 // TODO: this can be computed from `denorm_n_z`, `z` and `rcpLen_denorm_n_z` instead
         // dot(cross(ri,rj), n) / |cross(ri,rj)| the ex/ey scale factors cancel
@@ -174,22 +195,12 @@ struct SphericalRectangle
             -z * n.y + y1 * n.z,
             z * n.x - x0 * n.z
         );
-        // The ABS makes the computation correct for abs(cos(theta)) (BSDF projected solid angle).
-        const vector4_type externalProducts = crossDotN * hlsl::rsqrt<vector4_type>(crossLenSq);
 
 // TODO: isn't `rcpLen_denorm_n_z` related to the sin^-1() of arclengths ? Wouldn't `ACOS_CSC` apply instead  of `acos*rsqrt(1-cos^2)`
 // wouldn't then `hlsl::promote<vector4_type>(result.r0.z * result.r0.z) + denorm_n_z * denorm_n_z` be the sin^2 ?
 // it would probably have to be a different, here's the `acos(sqrt(1-x*x))/x` curve fit again revealed to me in a dream
 //  https://www.desmos.com/calculator/sbdrulot5a = exp2(-1.6*sqrt(1-x*x))*A+B
-        // cos(arc length) between adjacent corners: dot(ri,rj) / (|ri|*|rj|)
-        const vector4_type lenSq = vector4_type(
-            x0 * x0 + y0 * y0,
-            x1 * x1 + y0 * y0,
-            x1 * x1 + y1 * y1,
-            x0 * x0 + y1 * y1
-        ) + hlsl::promote<vector4_type>(zSq);
-        const vector4_type rcpLen = hlsl::rsqrt<vector4_type>(lenSq);
-
+        // cos(arc length) between adjacent corners: dot(ri,rj) / (|ri|*|rj|), rcpLen in corner order
         const vector4_type unnormDots = vector4_type(
             x0 * x1 + y0 * y0 + zSq,
             x1 * x1 + y0 * y1 + zSq,
@@ -197,12 +208,19 @@ struct SphericalRectangle
             x0 * x0 + y0 * y1 + zSq
         );
         // rcpLen[i]*rcpLen[j] for adjacent pairs: (0,1), (1,2), (2,3), (3,0)
-        const vector4_type cos_sides = unnormDots * rcpLen * rcpLen.yzwx;
+        const vector4_type rcpLenPair = rcpLen * rcpLen.yzwx;
+        const vector4_type cos_sides  = unnormDots * rcpLenPair;
 
-        // TODO: there's the same opportunity for optimization of this as the Spherical Triangle
-        // https://www.linkedin.com/posts/matt-kielan-9b054a165_untitled-graph-activity-7442910005671923712-jHz6?utm_source=share&utm_medium=member_desktop&rcm=ACoAACdp2RQBqq2bJfC2zxpsme-vRv2zh9oP-8E
-        const vector4_type pyramidAngles = hlsl::acos<vector4_type>(cos_sides);
-
+        // The ABS makes the computation correct for abs(cos(theta)) (BSDF projected solid angle).
+        NBL_IF_CONSTEXPR(UseAcosCsc)
+        {
+            // angle * cross.n / |cross| == (angle/sin) * cross(unit_i, unit_j).n, and crossDotN dropped the (ex, ey, ex, ey) factors
+            const vector4_type acosCsc = vector4_type(acos_csc_approx<scalar_type>(cos_sides.x), acos_csc_approx<scalar_type>(cos_sides.y), acos_csc_approx<scalar_type>(cos_sides.z), acos_csc_approx<scalar_type>(cos_sides.w));
+            const vector4_type edgeLen = vector4_type(_extents.x, _extents.y, _extents.x, _extents.y);
+            return hlsl::abs(hlsl::dot(acosCsc, crossDotN * edgeLen * rcpLenPair)) * scalar_type(0.5);
+        }
+        const vector4_type externalProducts = crossDotN * sa.rcpLenEdge;
+        const vector4_type pyramidAngles    = hlsl::acos<vector4_type>(cos_sides);
         return hlsl::abs(hlsl::dot(pyramidAngles, externalProducts)) * scalar_type(0.5);
     }
 

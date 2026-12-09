@@ -8,6 +8,11 @@
 #include <nbl/builtin/hlsl/cpp_compat.hlsl>
 #include <nbl/builtin/hlsl/cpp_compat/intrinsics.hlsl>
 
+// Default branching factor, 2, 4 or 8. Define it before the first include of any lightcut_tree header to change it.
+#ifndef NBL_LIGHTCUT_TREE_ARITY
+#define NBL_LIGHTCUT_TREE_ARITY 4
+#endif
+
 namespace nbl
 {
 namespace hlsl
@@ -15,26 +20,25 @@ namespace hlsl
 namespace sampling
 {
 
-NBL_CONSTEXPR_STATIC_INLINE uint32_t LightcutTreeNonEmitterCustomIndex = 0xFFFFFFu;
-
 // One decoded child of a wide-node.
 template<typename T>
 struct LightcutTreeChild
 {
-   vector<T, 3> bboxMin;
-   vector<T, 3> bboxMax;
+   vector<T, 3> center;
+   vector<T, 3> halfExtent;
    T            power;
 };
 
-// Decoded wide-node view: 4 children + per-slot leaf-bit mask.
-template<typename T>
+// Decoded wide-node view: Arity children + per-slot leaf-bit mask. Arity is 2, 4 or 8, the packed mask is one byte.
+template<typename T, uint32_t Arity = NBL_LIGHTCUT_TREE_ARITY>
 struct LightcutTreeWideNode
 {
-   LightcutTreeChild<T> children[4];
+   vector<T, 3>         origin;
+   LightcutTreeChild<T> children[Arity];
    uint32_t             childLeafMask;
 };
 
-// Decoded leaf view (precise bbox, no quantisation).
+// Decoded leaf view, filled by the LeafAccessor (ex40 reads it off the emitter record, the bench leaves it zero).
 template<typename T>
 struct LightcutTreeLeaf
 {

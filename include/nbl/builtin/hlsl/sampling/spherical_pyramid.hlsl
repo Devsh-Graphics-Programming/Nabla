@@ -20,27 +20,28 @@ namespace sampling
 
 // Tag-dispatched inner sampler factory: overload selected by the type of the
 // default-constructed `tag` arg. Avoids the per-inner adapter struct.
-inline SphericalRectangle<float32_t> buildInner(float32_t3x3 basis, float32_t2 r0, float32_t2 ext, SphericalRectangle<float32_t> /*tag*/)
+// `horizon` is the receiver normal in the vertices' frame; the projected inner importance-samples cos against it.
+template<bool UseRealSinCos, bool AreaFallback>
+inline SphericalRectangle<float32_t, UseRealSinCos, AreaFallback> buildInner(float32_t3x3 basis, float32_t2 r0, float32_t2 ext, float32_t3 horizon, SphericalRectangle<float32_t, UseRealSinCos, AreaFallback> /*tag*/)
 {
-   return SphericalRectangle<float32_t>::create(basis, float32_t3(r0, 1.0f), ext);
+   return SphericalRectangle<float32_t, UseRealSinCos, AreaFallback>::create(basis, float32_t3(r0, 1.0f), ext);
 }
 
 template<bool UsePdfAsWeight>
-inline ProjectedSphericalRectangle<float32_t, UsePdfAsWeight> buildInner(float32_t3x3 basis, float32_t2 r0, float32_t2 ext, ProjectedSphericalRectangle<float32_t, UsePdfAsWeight> /*tag*/)
+inline ProjectedSphericalRectangle<float32_t, UsePdfAsWeight> buildInner(float32_t3x3 basis, float32_t2 r0, float32_t2 ext, float32_t3 horizon, ProjectedSphericalRectangle<float32_t, UsePdfAsWeight> /*tag*/)
 {
-   return ProjectedSphericalRectangle<float32_t, UsePdfAsWeight>::create(basis, float32_t3(r0, 1.0f), ext, float32_t3(0.0f, 0.0f, 1.0f), false);
+   return ProjectedSphericalRectangle<float32_t, UsePdfAsWeight>::create(basis, float32_t3(r0, 1.0f), ext, horizon, false);
 }
 
 // Spherical Pyramid: gnomonic bounding rectangle for silhouette sampling.
 //
-// UseCaliper=false: axis1 picks the longest world-space silhouette edge
+// UseCaliper=false: axis1 picks the longest silhouette edge as an angular chord, between the vertices' unit directions
 //   (one compare per edge, no inner loop, blind to perpendicular spread).
-// UseCaliper=true: spherical rotating-caliper. For each candidate edge (A, B),
-//   the extremal opposing vertex C is found via argmax_K dot(C_K, precross)
-//   where precross = cross(B-A, n0); this matches argmax dot(n0, cross(C+A, C+B))
-//   by the cyclic scalar triple product. Score = cos(dihedral) between the
-//   AB-great-circle and the Lexell-circle plane through (-A, -B, C). The
-//   lune cosine is a heuristic; the post-search bound pass is exact regardless.
+// UseCaliper=true: rotating calipers in the gnomonic plane at axis3. The projected silhouette is
+//   convex, so its minimum-area enclosing rectangle has a side on one of its edges (Freeman and
+//   Shapira); axis1 is the projected direction of that edge, which also puts the edge on a bound.
+//   Every edge is tried against every vertex, O(N^2): the same rectangle as Toussaint's O(N) pointer
+//   walk, but at N <= 7 the unrolled, compile-time-indexed search is much faster on the GPU.
 //
 // Pipeline: axis3 = normalize(-unnormCentroid); axis1 = project bestEdge3d
 // onto plane(axis3); axis2 = cross(axis3, axis1); computeBound3D yields
@@ -74,9 +75,7 @@ struct SphericalPyramid
    float32_t3 axis2; // axis3 reconstructed via getAxis3() = cross(axis1, axis2)
    float32_t3 horizon; // shading-plane normal in the silhouette's frame, (0,0,1) for a tangent-frame silhouette
 
-   // Per-edge cross products in world space. Populated during Pass 1's
-   // centroid accumulation (also cached for caliper scoring), used by
-   // isInside(dir) in generate().
+   // Silhouette edge normals in the pyramid's local frame, for the inside test in generate().
    shapes::SilEdgeNormals silEdgeNormals;
 
    // Constructed by create(silhouette, view) via tag-dispatched buildInner.
@@ -86,26 +85,17 @@ struct SphericalPyramid
    float32_t3 getAxis3() NBL_CONST_MEMBER_FUNC { return cross(axis1, axis2); }
 
    // Pass 1: per-edge cross + Stokes centroid; UseCaliper=false also tracks
-   // the longest world edge here. Out params exist in both modes so the
-   // per-count cascade has one signature; DCE drops the longest-edge body when
-   // UseCaliper=true.
-   template<uint32_t I, uint32_t J>
-   void processEdge(float32_t3 vertices[shapes::MaxOBBSilhouetteVertices], NBL_REF_ARG(float32_t3) unnormCentroid, NBL_REF_ARG(float32_t) bestLenSq, NBL_REF_ARG(float32_t3) bestEdge3d, NBL_REF_ARG(uint32_t) bestEdge)
+   // the longest world edge here. DCE drops the longest-edge body when UseCaliper=true.
+   static void processEdge(const float32_t3 vI, const float32_t3 vJ, const uint32_t I, const bool real, NBL_REF_ARG(float32_t3) unnormCentroid, NBL_REF_ARG(float32_t) bestLenSq, NBL_REF_ARG(float32_t3) bestEdge3d, NBL_REF_ARG(uint32_t) bestEdge)
    {
-      const float32_t3 vI = vertices[I];
-      const float32_t3 vJ = vertices[J];
-
-      const float32_t3 c = cross(vI, vJ);
-      if (SilhouetteTest)
-         silEdgeNormals.edgeNormals[I] = c;
-      unnormCentroid += c;
+      unnormCentroid += cross(vI, vJ);
 
       if (!UseCaliper)
       {
          // Explicit nbl::hlsl::select so DXC emits scalar-conditional OpSelect
          // for the vec3 update instead of a bool-broadcast v3bool.
          const float32_t3 edge3d = vJ - vI;
-         const float32_t  lenSq  = dot(edge3d, edge3d);
+         const float32_t  lenSq  = hlsl::select(real, dot(edge3d, edge3d), 0.0f);
          const bool       isBest = lenSq > bestLenSq;
          bestLenSq               = max(lenSq, bestLenSq);
          bestEdge3d              = nbl::hlsl::select(isBest, edge3d, bestEdge3d);
@@ -113,77 +103,34 @@ struct SphericalPyramid
       }
    }
 
-   // Caliper-only helpers (DCE'd when UseCaliper=false).
-
-   // Track the silhouette vertex with max dot(vK, precross). SkipA/SkipB are
-   // the candidate edge's (I, J); compile-time skipped (drops the verts[K]
-   // read entirely). Assumes vertices are ~unit length so we can skip the
-   // per-K |vK| factor in the cosine.
-   template<uint32_t K, uint32_t SkipA, uint32_t SkipB>
-   static void tryK(float32_t3 vertices[shapes::MaxOBBSilhouetteVertices], float32_t3 precross, NBL_REF_ARG(float32_t) bestNum, NBL_REF_ARG(float32_t3) bestC)
+   // Caliper-only (DCE'd when UseCaliper=false): the edge direction of the minimum-area rectangle around the
+   // projected polygon p. Slots past the vertex count repeat p[0], so they add no extent and only zero-length
+   // edges, which never win.
+   static float32_t2 caliperDirection(float32_t2 p[shapes::MaxOBBSilhouetteVertices])
    {
-      if (K != SkipA && K != SkipB)
+      float32_t  bestArea = 1e30f;
+      float32_t2 bestDir  = float32_t2(1.0f, 0.0f);
+      NBL_UNROLL
+      for (uint32_t i = 0u; i < shapes::MaxOBBSilhouetteVertices; ++i)
       {
-         const float32_t3 vK     = vertices[K];
-         const float32_t  num    = dot(vK, precross);
-         const bool       better = num > bestNum;
-         bestNum                 = max(num, bestNum);
-         bestC                   = nbl::hlsl::select(better, vK, bestC);
-      }
-   }
-
-   // Cascade-on-count K scan with (I, J) as compile-time skips. bestNum seeds
-   // at -inf; bestC's placeholder is always overwritten (count >= 3).
-   template<uint32_t I, uint32_t J>
-   static float32_t3 findExtremalC(float32_t3 vertices[shapes::MaxOBBSilhouetteVertices], uint32_t count, float32_t3 precross)
-   {
-      float32_t  bestNum = -1e30f;
-      float32_t3 bestC   = vertices[0];
-      tryK<0, I, J>(vertices, precross, bestNum, bestC);
-      tryK<1, I, J>(vertices, precross, bestNum, bestC);
-      tryK<2, I, J>(vertices, precross, bestNum, bestC);
-      if (count > 3)
-      {
-         tryK<3, I, J>(vertices, precross, bestNum, bestC);
-         if (count > 4)
+         const float32_t2 d     = p[(i + 1u) % shapes::MaxOBBSilhouetteVertices] - p[i];
+         const float32_t  lenSq = dot(d, d);
+         const float32_t2 dir   = d * rsqrt(max(lenSq, 1e-20f));
+         const float32_t2 perp  = float32_t2(-dir.y, dir.x);
+         float32_t4       bound = float32_t4(1e30f, 1e30f, -1e30f, -1e30f);
+         NBL_UNROLL
+         for (uint32_t k = 0u; k < shapes::MaxOBBSilhouetteVertices; ++k)
          {
-            tryK<4, I, J>(vertices, precross, bestNum, bestC);
-            if (count > 5)
-            {
-               tryK<5, I, J>(vertices, precross, bestNum, bestC);
-               if (count > 6)
-                  tryK<6, I, J>(vertices, precross, bestNum, bestC);
-            }
+            const float32_t a = dot(p[k], dir);
+            const float32_t b = dot(p[k], perp);
+            bound             = float32_t4(min(bound.x, a), min(bound.y, b), max(bound.z, a), max(bound.w, b));
          }
+         const float32_t area   = nbl::hlsl::select(lenSq > 1e-12f, (bound.z - bound.x) * (bound.w - bound.y), 1e30f);
+         const bool      better = area < bestArea;
+         bestArea               = min(area, bestArea);
+         bestDir                = nbl::hlsl::select(better, dir, bestDir);
       }
-      return bestC;
-   }
-
-   // Score candidate edge (I, J) by cos(dihedral) between AB-great-circle
-   // and Lexell plane through (-A, -B, C_win). Identity used:
-   //   cross(C+A, C+B) = n0 + cross(A, C) + cross(C, B)
-   // so we reuse cached n0. Larger score = smaller bounding lune. max(.,1e-30f)
-   // keeps rsqrt finite on collapsed edges (they lose on numerator anyway).
-   template<uint32_t I, uint32_t J>
-   static void evalCandidate(float32_t3 vertices[shapes::MaxOBBSilhouetteVertices], uint32_t count, NBL_REF_ARG(float32_t) bestScore, NBL_REF_ARG(float32_t3) bestEdge3d, NBL_REF_ARG(uint32_t) bestEdge)
-   {
-      const float32_t3 vI     = vertices[I];
-      const float32_t3 vJ     = vertices[J];
-      const float32_t3 n0     = cross(vI, vJ);
-      const float32_t3 edge3d = vJ - vI;
-
-      const float32_t3 precross = cross(edge3d, n0);
-      const float32_t3 C        = findExtremalC<I, J>(vertices, count, precross);
-
-      const float32_t3 lexell_n1   = n0 + cross(vI, C) + cross(C, vJ);
-      const float32_t  numerator   = dot(n0, lexell_n1);
-      const float32_t  edgeDenomSq = dot(n0, n0) * dot(lexell_n1, lexell_n1);
-      const float32_t  score       = numerator * rsqrt(max(edgeDenomSq, 1e-30f));
-
-      const bool better = score > bestScore;
-      bestScore         = max(score, bestScore);
-      bestEdge3d        = nbl::hlsl::select(better, edge3d, bestEdge3d);
-      bestEdge          = nbl::hlsl::select(better, I, bestEdge);
+      return bestDir;
    }
 
    // Gnomonic-project each silhouette vertex into the (axis1, axis2, axis3)
@@ -224,103 +171,50 @@ struct SphericalPyramid
    }
 
    // Pyramid from pre-materialized verts; (rectR0, rectExtents) returned as
-   // out-params (not stored on the pyramid).
-   static SphericalPyramid<UseCaliper, InnerSampler, SilhouetteTest> createFromVertices(float32_t3 vertices[shapes::MaxOBBSilhouetteVertices], uint32_t count, NBL_REF_ARG(float32_t2) outRectR0, NBL_REF_ARG(float32_t2) outRectExtents)
+   // out-params (not stored on the pyramid). _horizon = shading-plane normal in the vertices' frame.
+   static SphericalPyramid<UseCaliper, InnerSampler, SilhouetteTest> createFromVertices(const float32_t3 rawVertices[shapes::MaxOBBSilhouetteVertices], uint32_t count, const float32_t3 _horizon, NBL_REF_ARG(float32_t2) outRectR0, NBL_REF_ARG(float32_t2) outRectExtents)
    {
       SphericalPyramid<UseCaliper, InnerSampler, SilhouetteTest> self;
-      self.horizon = float32_t3(0.0f, 0.0f, 1.0f);
-      // Sentinel-init so unused slots (count..6) produce dot(dir,(0,0,-1)) < 0
-      // for the sign-bit AND in shapes::SilEdgeNormals::isInside.
-      if (SilhouetteTest)
-         self.silEdgeNormals = shapes::SilEdgeNormals::initSentinel();
-
+      self.horizon = _horizon;
+      // Unit directions: the cross sum below only points at the polygon on the sphere; on raw positions it is the area vector.
+      // Normalized into a local copy, the caller's array is a copy in HLSL but its own storage in C++.
+      float32_t3 vertices[shapes::MaxOBBSilhouetteVertices];
+      NBL_UNROLL
+      for (uint32_t v = 0u; v < shapes::MaxOBBSilhouetteVertices; ++v)
+      {
+         const float32_t lenSq = dot(rawVertices[v], rawVertices[v]);
+         vertices[v]           = nbl::hlsl::select(lenSq > 0.0f, rawVertices[v] * rsqrt(lenSq), rawVertices[v]);
+      }
       // Tiny z-bias seed so symmetric shapes don't normalize(0) to NaN; the
       // cross sum dominates for any non-degenerate silhouette.
-      // verts past count are zero-init by materialize, so reading them is harmless.
+      // verts past count are zero-init by materialize, so their crosses add nothing.
       float32_t3 unnormCentroid = float32_t3(0.0f, 0.0f, 1e-6f);
       float32_t  bestLenSq      = 0.0f;
       float32_t3 bestEdge3d     = float32_t3(1.0f, 0.0f, 0.0f);
       uint32_t   bestEdge       = 0;
 
-      self.processEdge<0, 1>(vertices, unnormCentroid, bestLenSq, bestEdge3d, bestEdge);
-      self.processEdge<1, 2>(vertices, unnormCentroid, bestLenSq, bestEdge3d, bestEdge);
-      if (count == 3)
-      {
-         self.processEdge<2, 0>(vertices, unnormCentroid, bestLenSq, bestEdge3d, bestEdge);
-      }
-      else
-      {
-         self.processEdge<2, 3>(vertices, unnormCentroid, bestLenSq, bestEdge3d, bestEdge);
-         if (count == 4)
-         {
-            self.processEdge<3, 0>(vertices, unnormCentroid, bestLenSq, bestEdge3d, bestEdge);
-         }
-         else
-         {
-            self.processEdge<3, 4>(vertices, unnormCentroid, bestLenSq, bestEdge3d, bestEdge);
-            if (count == 5)
-            {
-               self.processEdge<4, 0>(vertices, unnormCentroid, bestLenSq, bestEdge3d, bestEdge);
-            }
-            else
-            {
-               self.processEdge<4, 5>(vertices, unnormCentroid, bestLenSq, bestEdge3d, bestEdge);
-               if (count == 6)
-               {
-                  self.processEdge<5, 0>(vertices, unnormCentroid, bestLenSq, bestEdge3d, bestEdge);
-               }
-               else // count == 7
-               {
-                  self.processEdge<5, 6>(vertices, unnormCentroid, bestLenSq, bestEdge3d, bestEdge);
-                  self.processEdge<6, 0>(vertices, unnormCentroid, bestLenSq, bestEdge3d, bestEdge);
-               }
-            }
-         }
-      }
+      NBL_UNROLL
+      for (uint32_t i = 0u; i < shapes::MaxOBBSilhouetteVertices; ++i)
+         processEdge(vertices[i], nbl::hlsl::select(i + 1u >= count, vertices[0], vertices[(i + 1u) % shapes::MaxOBBSilhouetteVertices]), i, i < count, unnormCentroid, bestLenSq, bestEdge3d, bestEdge);
 
       const float32_t3 axis3 = normalize(-unnormCentroid);
 
-      // Pass 2: caliper dihedral scan overwrites bestEdge3d. Skipped under
+      // Pass 2: rotating calipers overwrite bestEdge3d with an in-plane direction. Skipped under
       // UseCaliper=false (keeps Pass 1's longest edge).
       if (UseCaliper)
       {
-         float32_t bestScore = -2.0f;
-
-         evalCandidate<0, 1>(vertices, count, bestScore, bestEdge3d, bestEdge);
-         evalCandidate<1, 2>(vertices, count, bestScore, bestEdge3d, bestEdge);
-         if (count == 3)
+         const float32_t3 seed = nbl::hlsl::select(abs(axis3.x) >= 0.9f, float32_t3(0.0f, 1.0f, 0.0f), float32_t3(1.0f, 0.0f, 0.0f));
+         const float32_t3 u    = normalize(seed - axis3 * dot(seed, axis3));
+         const float32_t3 w    = cross(axis3, u);
+         float32_t2       p[shapes::MaxOBBSilhouetteVertices];
+         NBL_UNROLL
+         for (uint32_t k = 0u; k < shapes::MaxOBBSilhouetteVertices; ++k)
          {
-            evalCandidate<2, 0>(vertices, count, bestScore, bestEdge3d, bestEdge);
+            const float32_t3 vK = nbl::hlsl::select(k < count, vertices[k], vertices[0]);
+            p[k]                = float32_t2(dot(vK, u), dot(vK, w)) * rcp(dot(vK, axis3));
          }
-         else
-         {
-            evalCandidate<2, 3>(vertices, count, bestScore, bestEdge3d, bestEdge);
-            if (count == 4)
-            {
-               evalCandidate<3, 0>(vertices, count, bestScore, bestEdge3d, bestEdge);
-            }
-            else
-            {
-               evalCandidate<3, 4>(vertices, count, bestScore, bestEdge3d, bestEdge);
-               if (count == 5)
-               {
-                  evalCandidate<4, 0>(vertices, count, bestScore, bestEdge3d, bestEdge);
-               }
-               else
-               {
-                  evalCandidate<4, 5>(vertices, count, bestScore, bestEdge3d, bestEdge);
-                  if (count == 6)
-                  {
-                     evalCandidate<5, 0>(vertices, count, bestScore, bestEdge3d, bestEdge);
-                  }
-                  else // count == 7
-                  {
-                     evalCandidate<5, 6>(vertices, count, bestScore, bestEdge3d, bestEdge);
-                     evalCandidate<6, 0>(vertices, count, bestScore, bestEdge3d, bestEdge);
-                  }
-               }
-            }
-         }
+         const float32_t2 dir = caliperDirection(p);
+         bestEdge3d           = dir.x * u + dir.y * w;
       }
 
       // axis1 = winning chord projected onto plane(axis3) and normalized.
@@ -346,13 +240,18 @@ struct SphericalPyramid
       outRectR0      = bestBound.xy;
       outRectExtents = float32_t2(bestBound.zw - bestBound.xy);
 
-      // Pre-rotate edge normals into local frame so per-sample inside test
-      // can use the cheaper 2D form (2 muls + 2 adds + n.z per edge instead
-      // of 3 muls + 2 adds). Amortized once per build; saves 7 muls/sample.
+      // Edge normals in the local frame so the per-sample inside test uses the cheaper 2D form.
+      // Unused slots (count..6) hold -horizon, so their dot with any accepted direction stays negative.
       if (SilhouetteTest)
-         self.silEdgeNormals.transformToLocal(self.axis1, self.axis2, axis3);
+         self.silEdgeNormals = shapes::SilEdgeNormals::createLocal(vertices, count, -_horizon, self.axis1, self.axis2, axis3);
 
       return self;
+   }
+
+   // Tangent-frame vertices: the horizon is +z.
+   static SphericalPyramid<UseCaliper, InnerSampler, SilhouetteTest> createFromVertices(float32_t3 vertices[shapes::MaxOBBSilhouetteVertices], uint32_t count, NBL_REF_ARG(float32_t2) outRectR0, NBL_REF_ARG(float32_t2) outRectExtents)
+   {
+      return createFromVertices(vertices, count, float32_t3(0.0f, 0.0f, 1.0f), outRectR0, outRectExtents);
    }
 
    // Materialize verts (in shading-point-relative coords baked into silhouette)
@@ -366,13 +265,12 @@ struct SphericalPyramid
       silhouette.materialize(view, _horizon, vertices);
 
       float32_t2 rectR0, rectExtents;
-      SphericalPyramid<UseCaliper, InnerSampler, SilhouetteTest> self = createFromVertices(vertices, silhouette.count, rectR0, rectExtents);
-      self.horizon                                                     = _horizon;
+      SphericalPyramid<UseCaliper, InnerSampler, SilhouetteTest> self = createFromVertices(vertices, silhouette.count, _horizon, rectR0, rectExtents);
 
       // tag's value is unread; only its type selects the overload.
       const float32_t3x3 basis = float32_t3x3(self.axis1, self.axis2, self.getAxis3());
       InnerSampler tag;
-      self.inner = buildInner(basis, rectR0, rectExtents, tag);
+      self.inner = buildInner(basis, rectR0, rectExtents, _horizon, tag);
       return self;
    }
 

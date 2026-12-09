@@ -116,7 +116,6 @@ struct OBBView
 
 	// Ray-OBB intersection via slab test in OBB-local space.
 	// Returns (tMin, tMax, hit). tMin is clamped to 0 if ray starts inside.
-	// TODO: not optimized -- precompute inverse columns, handle f~=0 edge case
 	struct Intersection
 	{
 		scalar_t tMin;
@@ -126,39 +125,20 @@ struct OBBView
 
 	Intersection rayIntersection(vec3_t rayOrigin, vec3_t rayDir) NBL_CONST_MEMBER_FUNC
 	{
-		// Vector from ray origin to minCorner
-		vec3_t delta = rayOrigin - minCorner;
-
-		scalar_t tMin = scalar_t(-1e30);
-		scalar_t tMax = scalar_t(1e30);
-
-		// Slab test against each OBB axis
-		for (uint32_t i = 0; i < 3; i++)
-		{
-			vec3_t axis = columns[i];
-			scalar_t axisLenSq = dot(axis, axis);
-			scalar_t e = dot(axis, delta);
-			scalar_t f = dot(axis, rayDir);
-
-			// Project ray onto axis: entry at t where dot = 0, exit where dot = axisLenSq
-			scalar_t invF = scalar_t(1.0) / f;
-			scalar_t t1 = (-e) * invF;
-			scalar_t t2 = (axisLenSq - e) * invF;
-
-			if (t1 > t2)
-			{
-				scalar_t tmp = t1;
-				t1 = t2;
-				t2 = tmp;
-			}
-
-			tMin = max(tMin, t1);
-			tMax = min(tMax, t2);
-		}
+		const vec3_t delta     = rayOrigin - minCorner;
+		const vec3_t axisLenSq = vec3_t(dot(columns[0], columns[0]), dot(columns[1], columns[1]), dot(columns[2], columns[2]));
+		const vec3_t e         = vec3_t(dot(columns[0], delta), dot(columns[1], delta), dot(columns[2], delta));
+		const vec3_t invF      = scalar_t(1.0) / vec3_t(dot(columns[0], rayDir), dot(columns[1], rayDir), dot(columns[2], rayDir));
+		const vec3_t t1        = -e * invF;
+		const vec3_t t2        = (axisLenSq - e) * invF;
+		const vec3_t tNear     = hlsl::min<vec3_t>(t1, t2);
+		const vec3_t tFar      = hlsl::max<vec3_t>(t1, t2);
+		const scalar_t tMin    = hlsl::max<scalar_t>(hlsl::max<scalar_t>(tNear.x, tNear.y), tNear.z);
+		const scalar_t tMax    = hlsl::min<scalar_t>(hlsl::min<scalar_t>(tFar.x, tFar.y), tFar.z);
 
 		Intersection result;
-		result.hit = (tMax >= tMin) && (tMax > scalar_t(0));
-		result.tMin = max(tMin, scalar_t(0));
+		result.hit  = hlsl::select(tMax >= tMin, tMax > scalar_t(0), false);
+		result.tMin = hlsl::max<scalar_t>(tMin, scalar_t(0));
 		result.tMax = tMax;
 		return result;
 	}

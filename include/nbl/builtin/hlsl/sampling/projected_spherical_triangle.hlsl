@@ -31,9 +31,12 @@ namespace sampling
 // TODO: the projected-solid-angle MIS weight (UsePdfAsWeight=false) has been shown to be
 // poor in practice. Once confirmed by testing, remove the false path and stop storing
 // receiverNormal, receiverWasBSDF, and rcpProjSolidAngle as members.
-template<typename T, bool UsePdfAsWeight = true>
+// Template parameter `AreaFallback`: forwarded to the inner SphericalTriangle, used when created with the vertices.
+template<typename T, bool UsePdfAsWeight = true, bool AreaFallback = true>
 struct ProjectedSphericalTriangle
 {
+    using this_t = ProjectedSphericalTriangle<T, UsePdfAsWeight, AreaFallback>;
+    using sphtri_type = SphericalTriangle<T, STA_ARVO, AreaFallback>;
     using scalar_type = T;
     using vector2_type = vector<T, 2>;
     using vector3_type = vector<T, 3>;
@@ -48,14 +51,26 @@ struct ProjectedSphericalTriangle
     struct cache_type
     {
         typename Bilinear<scalar_type>::cache_type bilinearCache;
+        typename sphtri_type::cache_type sphtriCache;
         vector3_type L; // TODO: erase when UsePdfAsWeight==false
     };
 
-    // Shouldn't produce NAN if all corners have 0 proj solid angle due to min density adds/clamps in the linear sampler
-    static ProjectedSphericalTriangle<T,UsePdfAsWeight> create(NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type _receiverNormal, const bool _receiverWasBSDF)
+    static this_t create(NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type _receiverNormal, const bool _receiverWasBSDF)
     {
-        ProjectedSphericalTriangle<T,UsePdfAsWeight> retval;
-        retval.sphtri = SphericalTriangle<T>::create(shape);
+        return createAround(sphtri_type::create(shape), shape, _receiverNormal, _receiverWasBSDF);
+    }
+
+    // the world-space vertices let small triangles fall back to area sampling under the warp
+    static this_t create(NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type vertices[3], const vector3_type origin, const vector3_type _receiverNormal, const bool _receiverWasBSDF)
+    {
+        return createAround(sphtri_type::create(shape, vertices, origin), shape, _receiverNormal, _receiverWasBSDF);
+    }
+
+    // Shouldn't produce NAN if all corners have 0 proj solid angle due to min density adds/clamps in the linear sampler
+    static this_t createAround(NBL_CONST_REF_ARG(sphtri_type) _sphtri, NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type _receiverNormal, const bool _receiverWasBSDF)
+    {
+        this_t retval;
+        retval.sphtri = _sphtri;
 
         const scalar_type minimumProjSolidAngle = 0.0;
         matrix<T, 3, 3> m = matrix<T, 3, 3>(shape.vertices[0], shape.vertices[1], shape.vertices[2]);
@@ -74,8 +89,7 @@ struct ProjectedSphericalTriangle
     codomain_type generate(const domain_type u, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
     {
         const vector2_type warped = bilinearPatch.generate(u, cache.bilinearCache);
-        typename SphericalTriangle<scalar_type>::cache_type sphtriCache; // PDF is constant caches nothing, its empty
-        const codomain_type L = sphtri.generate(warped, sphtriCache);
+        const codomain_type L = sphtri.generate(warped, cache.sphtriCache);
         NBL_IF_CONSTEXPR(!UsePdfAsWeight)
             cache.L = L;
         return L;
@@ -83,7 +97,7 @@ struct ProjectedSphericalTriangle
 
     density_type forwardPdf(const domain_type u, const cache_type cache) NBL_CONST_MEMBER_FUNC
     {
-        return sphtri.rcpSolidAngle * bilinearPatch.forwardPdf(u,cache.bilinearCache);
+        return sphtri.forwardPdf(u,cache.sphtriCache) * bilinearPatch.forwardPdf(u,cache.bilinearCache);
     }
 
     weight_type forwardWeight(const domain_type u, const cache_type cache) NBL_CONST_MEMBER_FUNC
@@ -98,13 +112,13 @@ struct ProjectedSphericalTriangle
         NBL_IF_CONSTEXPR (UsePdfAsWeight)
         {
             const vector2_type u = sphtri.generateInverse(L);
-            return sphtri.rcpSolidAngle * bilinearPatch.backwardPdf(u);
+            return sphtri.backwardPdf(L) * bilinearPatch.backwardPdf(u);
         }
         // make the MIS weight always abs because even when receiver is a BRDF, the samples in lower hemisphere will get killed and MIS weight never used
         return hlsl::abs(hlsl::dot(L,receiverNormal))/projSolidAngle;
     }
 
-    sampling::SphericalTriangle<T> sphtri;
+    sphtri_type sphtri;
     Bilinear<scalar_type> bilinearPatch;
     // TODO: erase when UsePdfAsWeight==false
     vector3_type receiverNormal;

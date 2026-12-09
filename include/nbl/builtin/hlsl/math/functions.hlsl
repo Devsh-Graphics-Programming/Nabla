@@ -35,6 +35,7 @@ struct lp_norm<T,0,false NBL_PARTIAL_REQ_BOT(concepts::FloatingPointLikeVectoria
         array_get<T, scalar_type> getter;
 
         scalar_type retval = abs<scalar_type>(getter(v, 0));
+        NBL_UNROLL
         for (int i = 1; i < vector_traits<T>::Dimension; i++)
             retval = max<scalar_type>(abs<scalar_type>(getter(v, i)),retval);
         return retval;
@@ -51,6 +52,7 @@ struct lp_norm<T,1,true NBL_PARTIAL_REQ_BOT(concepts::FloatingPointLikeVectorial
         array_get<T, scalar_type> getter;
 
         scalar_type retval = abs<scalar_type>(getter(v, 0));
+        NBL_UNROLL
         for (uint32_t i = 1; i < vector_traits<T>::Dimension; i++)
             retval += abs<scalar_type>(getter(v, i));
         return retval;

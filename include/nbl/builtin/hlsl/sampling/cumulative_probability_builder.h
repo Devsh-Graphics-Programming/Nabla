@@ -6,8 +6,10 @@
 #define _NBL_BUILTIN_HLSL_SAMPLING_CUMULATIVE_PROBABILITY_BUILDER_H_INCLUDED_
 
 #include <numeric>
+#include <functional>
 #include <algorithm>
 #include <span>
+#include <bit>
 #include <cstdint>
 
 namespace nbl
@@ -25,13 +27,14 @@ void computeNormalizedCumulativeHistogram(std::span<const T> weights, T* outCumP
 	const auto N = weights.size();
 	if (N < 2)
 		return;
-	std::inclusive_scan(weights.begin(), weights.end() - 1, outCumProb);
-	const T normalizationFactor = T(1) / (outCumProb[N - 2] + weights[N - 1]);
-	std::for_each(outCumProb, outCumProb + N - 1, [normalizationFactor](T& v) { v *= normalizationFactor; });
+	// double accumulator, a float running sum stops absorbing typical weights once it is ~2^24 times larger
+	std::inclusive_scan(weights.begin(), weights.end() - 1, outCumProb, std::plus<double>(), 0.0);
+	const double normalizationFactor = 1.0 / std::accumulate(weights.begin(), weights.end(), 0.0);
+	std::for_each(outCumProb, outCumProb + N - 1, [normalizationFactor](T& v) { v = static_cast<T>(static_cast<double>(v) * normalizationFactor); });
 }
 
-// Returns the next power of two >= x (and 1 for x <= 1). Matches the leaf-count
-// the Eytzinger builder pads to.
+// Returns the next power of two >= x (and 1 for x <= 1). Matches the P the
+// Eytzinger builder pads to, which is also its entry count.
 inline uint32_t eytzingerLeafCount(uint32_t N)
 {
 	uint32_t P = 1u;
@@ -41,11 +44,11 @@ inline uint32_t eytzingerLeafCount(uint32_t N)
 
 // Builds an Eytzinger-layout CDF for cache-friendly binary search on the GPU.
 //
-// Layout (1-indexed, size 2*P where P = eytzingerLeafCount(N)):
-//   tree[0]           unused (keeps parent/child arithmetic branch-free)
-//   tree[1 .. P-1]    interior split keys; tree[v] == rightmost leaf of v's left subtree
-//   tree[P .. P+N-1]  leaves, tree[P + i] = normalized inclusive scan of weights up to i
-//   tree[P+N .. 2P-1] padded leaves, all 1.0 (any u < 1.0 routes away from these)
+// Layout (1-indexed, size P where P = eytzingerLeafCount(N)):
+//   tree[0]        unused (keeps parent/child arithmetic branch-free)
+//   tree[1 .. P-1] split keys in level order; the key of rank r = k+1 is C_k, the
+//                  normalized inclusive scan up to k, stored at (r + P) >> (ctz(r) + 1)
+// C_{N-1} and the padded boundaries are exactly 1.0, so any u < 1.0 routes away from them.
 //
 // The sampler walks the tree as index = (index << 1) | goRight for ceil(log2(N))
 // iterations. Successive taps within one search land on adjacent memory, so every
@@ -60,28 +63,22 @@ void buildEytzinger(std::span<const T> weights, T* outTree)
 
 	const uint32_t P = eytzingerLeafCount(N);
 
-	T total = T(0);
+	double total = 0.0;
 	for (uint32_t i = 0; i < N; ++i)
-		total += weights[i];
-	const T rcpTotal = T(1) / total;
+		total += static_cast<double>(weights[i]);
+	const double rcpTotal = 1.0 / total;
 
-	T acc = T(0);
-	for (uint32_t i = 0; i < N; ++i)
+	outTree[0] = T(0);
+	double acc = 0.0;
+	for (uint32_t rank = 1u; rank < P; ++rank)
 	{
-		acc += weights[i];
-		outTree[P + i] = acc * rcpTotal;
-	}
-	for (uint32_t i = N; i < P; ++i)
-		outTree[P + i] = T(1);
-
-	// Bottom-up: each interior node copies the rightmost leaf of its left subtree,
-	// found by descending left-then-always-right from v.
-	for (uint32_t v = P; v-- > 1u;)
-	{
-		uint32_t r = v << 1u;
-		while (r < P)
-			r = (r << 1u) | 1u;
-		outTree[v] = outTree[r];
+		T cdf = T(1);
+		if (rank < N)
+		{
+			acc += static_cast<double>(weights[rank - 1u]);
+			cdf = static_cast<T>(acc * rcpTotal);
+		}
+		outTree[(rank + P) >> (std::countr_zero(rank) + 1u)] = cdf;
 	}
 }
 

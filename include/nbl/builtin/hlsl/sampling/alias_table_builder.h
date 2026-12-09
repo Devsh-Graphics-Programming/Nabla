@@ -5,6 +5,7 @@
 #ifndef _NBL_BUILTIN_HLSL_SAMPLING_ALIAS_TABLE_BUILDER_H_INCLUDED_
 #define _NBL_BUILTIN_HLSL_SAMPLING_ALIAS_TABLE_BUILDER_H_INCLUDED_
 
+#include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <span>
@@ -32,21 +33,27 @@ struct AliasTableBuilder
       outPdf.resize(N);
       std::vector<uint32_t> workspace(N);
 
-      T totalWeight = T(0);
+      // a float running sum stops absorbing typical weights once it is ~2^24 times larger
+      double totalWeight = 0.0;
       for (uint32_t i = 0; i < N; i++)
-         totalWeight += weights[i];
+         totalWeight += static_cast<double>(weights[i]);
 
-      const T rcpTotalWeight = T(1) / totalWeight;
+      const double rcpTotalWeight = 1.0 / totalWeight;
+
+      // The pairing runs in double too: every pairing subtracts from the large entry, and in T the error
+      // accumulates over N steps until the stacks run out early and the leftovers below get forced to 1.
+      std::vector<double> scaled(N);
 
       // Compute PDFs, scaled probabilities, and partition into small/large in one pass
       uint32_t smallEnd   = 0u;
       uint32_t largeBegin = N;
       for (uint32_t i = 0; i < N; i++)
       {
-         outPdf[i]         = weights[i] * rcpTotalWeight;
-         outProbability[i] = outPdf[i] * T(N);
+         const double pdf = static_cast<double>(weights[i]) * rcpTotalWeight;
+         outPdf[i]        = static_cast<T>(pdf);
+         scaled[i]        = pdf * static_cast<double>(N);
 
-         if (outProbability[i] < T(1))
+         if (scaled[i] < 1.0)
             workspace[smallEnd++] = i;
          else
             workspace[--largeBegin] = i;
@@ -59,11 +66,11 @@ struct AliasTableBuilder
          const uint32_t l = workspace[largeBegin];
 
          outAlias[s] = l;
-         // outProbability[s] already holds the correct probability for bin s
+         // scaled[s] already holds the correct probability for bin s
 
-         outProbability[l] -= (T(1) - outProbability[s]);
+         scaled[l] -= (1.0 - scaled[s]);
 
-         if (outProbability[l] < T(1))
+         if (scaled[l] < 1.0)
          {
             // l became small: pop from large, push to small
             largeBegin++;
@@ -75,16 +82,19 @@ struct AliasTableBuilder
       // Remaining entries (floating point rounding artifacts)
       while (smallEnd > 0u)
       {
-         const uint32_t s  = workspace[--smallEnd];
-         outProbability[s] = T(1);
-         outAlias[s]       = s;
+         const uint32_t s = workspace[--smallEnd];
+         scaled[s]        = 1.0;
+         outAlias[s]      = s;
       }
       while (largeBegin < N)
       {
-         const uint32_t l  = workspace[largeBegin++];
-         outProbability[l] = T(1);
-         outAlias[l]       = l;
+         const uint32_t l = workspace[largeBegin++];
+         scaled[l]        = 1.0;
+         outAlias[l]      = l;
       }
+
+      for (uint32_t i = 0; i < N; i++)
+         outProbability[i] = static_cast<T>(scaled[i]);
 
       return N;
    }
@@ -98,29 +108,58 @@ struct AliasTableBuilder
       const uint32_t targetMask = (Log2N == 32u) ? ~0u : ((1u << Log2N) - 1u);
       const T        clamped    = stayProb < T(0) ? T(0) : (stayProb > T(1) ? T(1) : stayProb);
       const uint32_t unormMax   = (Log2N == 0u) ? ~0u : ((~0u) >> Log2N);
-      const uint32_t probUnorm  = static_cast<uint32_t>(std::round(static_cast<double>(clamped) * static_cast<double>(unormMax)));
+      uint32_t       probUnorm  = static_cast<uint32_t>(std::round(static_cast<double>(clamped) * static_cast<double>(unormMax)));
+      // a non-zero stay must not round to zero, or a light only reachable through its own bin is never drawn
+      if (clamped > T(0) && probUnorm == 0u)
+         probUnorm = 1u;
       return (target & targetMask) | (probUnorm << Log2N);
    }
 
+   // Rewrite pdf[] to the probability each light is actually drawn with once the stay thresholds are
+   // quantized to (32 - Log2N) bits, decoded exactly as the sampler decodes them. Otherwise the reported
+   // pdf and the draw disagree whenever N is much smaller than 2^Log2N, biasing the estimator.
+   template<uint32_t Log2N>
+   static void matchPdfToPacking(std::span<const T> probability, std::span<const uint32_t> alias, std::span<T> pdf)
+   {
+      using decoder = impl::AliasBitDecoder<Log2N>;
+      const uint32_t N = static_cast<uint32_t>(probability.size());
+      // the loops below read alias[] and write pdf[] for every entry of probability[]
+      assert(alias.size() >= N && pdf.size() >= N);
+      std::vector<double> realized(N, 0.0);
+      for (uint32_t b = 0; b < N; b++)
+      {
+         const uint32_t word = packWord<Log2N>(alias[b], probability[b]);
+         const double   stay = static_cast<double>(decoder::template getStayProb<T>(word));
+         realized[b] += stay;
+         realized[decoder::getTarget(word)] += 1.0 - stay;
+      }
+      for (uint32_t i = 0; i < N; i++)
+         pdf[i] = static_cast<T>(realized[i] / static_cast<double>(N));
+   }
+
    // Variant A, pack SoA outputs into an array of 4 B packed words. The
-   // pdf[] array is consumed directly by the sampler as a second accessor.
+   // pdf[] array is consumed directly by the sampler as a second accessor and is
+   // rewritten to match the quantized words.
    // outWords must be pre-allocated to N uint32_t entries.
    template<uint32_t Log2N>
-   static void packA(std::span<const T> probability, std::span<const uint32_t> alias, uint32_t* outWords)
+   static void packA(std::span<const T> probability, std::span<const uint32_t> alias, uint32_t* outWords, std::span<T> pdf)
    {
       const uint32_t N = static_cast<uint32_t>(probability.size());
       for (uint32_t i = 0; i < N; i++)
          outWords[i] = packWord<Log2N>(alias[i], probability[i]);
+      matchPdfToPacking<Log2N>(probability, alias, pdf);
    }
 
    // Variant B, pack SoA outputs into 8 B entries { packedWord, ownPdf }.
    // The pdf[] array is *also* passed to the sampler (same contents as ownPdf
-   // column, but tapped independently with a 4 B fetch when the sample aliases).
+   // column, but tapped independently with a 4 B fetch when the sample aliases);
+   // it is rewritten to match the quantized words before ownPdf copies it.
    // outEntries must be pre-allocated to N entries.
    template<uint32_t Log2N>
-   static void packB(std::span<const T> probability, std::span<const uint32_t> alias, std::span<const T> pdf,
+   static void packB(std::span<const T> probability, std::span<const uint32_t> alias, std::span<T> pdf,
       PackedAliasEntryB<T>* outEntries)
    {
+      matchPdfToPacking<Log2N>(probability, alias, pdf);
       const uint32_t N = static_cast<uint32_t>(probability.size());
       for (uint32_t i = 0; i < N; i++)
       {

@@ -11,7 +11,7 @@
 
 
 #include <nbl/builtin/hlsl/sampling/lightcut_tree/node.hlsl> // decoded views the sampler consumes, layout-agnostic
-#include <nbl/builtin/hlsl/sampling/lightcut_tree/packing.hlsl> // the 32 B CWBVH-4 byte layout, encode and decode
+#include <nbl/builtin/hlsl/sampling/lightcut_tree/packing.hlsl> // the CWBVH-N byte layout (16 B + 4 B per child), encode and decode
 #include <nbl/builtin/hlsl/sampling/lightcut_tree/weight.hlsl> // per-child importance, the receiver-aware weight modes
 #include <nbl/builtin/hlsl/sampling/lightcut_tree/sampler.hlsl> // the descent itself, generate / forwardPdf / backwardPdf
 

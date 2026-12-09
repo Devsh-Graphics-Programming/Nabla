@@ -269,6 +269,12 @@ SAssetBundle CMitsubaLoader::loadAsset(system::IFile* _file, const IAssetLoader:
 			if (shape->transform.matrix[3]!=float32_t4(0,0,0,1))
 				_params.logger.log("Shape with id %s has Non-Affine transformation matrix, last row is not 0,0,0,1!",LoggerError,shape->id.c_str());
 			instances.getInitialTransforms()[index] = shape->getTransform();
+			{
+				const CElementEmitter* emitter = shape->obtainEmitter();
+				const bool isArea = emitter && emitter->type==CElementEmitter::Type::AREA;
+				assert(ctx.meta->m_instanceEmitterRadiance.size()==index);
+				ctx.meta->m_instanceEmitterRadiance.push_back(isArea ? emitter->area.radiance:hlsl::float32_t3(0.f,0.f,0.f));
+			}
 			//
 			const core::string debugName = shape->id.empty() ? std::format("0x{:x}",ptrdiff_t(shape)):shape->id;
 			const auto astRootH = ctx.getMaterial(shape->bsdf,shape->obtainEmitter(),debugName,PrintMaterialDot3 ? m_system.get():nullptr);

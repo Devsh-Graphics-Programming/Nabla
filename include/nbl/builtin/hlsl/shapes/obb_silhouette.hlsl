@@ -11,6 +11,7 @@
 #include <nbl/builtin/hlsl/numbers.hlsl>
 #include <nbl/builtin/hlsl/tgmath.hlsl>
 #include <nbl/builtin/hlsl/math/angle_adding.hlsl>
+#include <nbl/builtin/hlsl/math/octahedral.hlsl>
 #include <nbl/builtin/hlsl/shapes/obb.hlsl>
 
 namespace nbl
@@ -23,6 +24,10 @@ namespace shapes
 // Max vertices in an OBB silhouette after horizon clipping: a 6-vertex
 // silhouette can gain at most one extra vertex from the partial clip endpoints.
 NBL_CONSTEXPR uint32_t MaxOBBSilhouetteVertices = 7;
+
+#ifndef NBL_SIL_SIGNBIT_INSIDE
+#define NBL_SIL_SIGNBIT_INSIDE 1
+#endif // NBL_SIL_SIGNBIT_INSIDE
 
 // ============================================================================
 // 27-config silhouette table for an axis-aligned cube viewed from any of the
@@ -147,7 +152,6 @@ struct ClippedSilhouette
    // planeN = clip-plane normal in the view's frame, (0,0,1) for a tangent-frame view
    static ClippedSilhouette create(NBL_CONST_REF_ARG(shapes::OBBView<float32_t>) view, const float32_t3 planeN)
    {
-      const float32_t4 heights = float32_t4(dot(view.minCorner, planeN), dot(view.columns[0], planeN), dot(view.columns[1], planeN), dot(view.columns[2], planeN));
       // compare against [0, |col_i|^2] for branchless 27-config classify.
       const float32_t3 toMin    = view.minCorner;
       float32_t3       sqScales = float32_t3(dot(view.columns[0], view.columns[0]), dot(view.columns[1], view.columns[1]), dot(view.columns[2], view.columns[2]));
@@ -183,6 +187,7 @@ struct ClippedSilhouette
 
       // Always evaluate all 6 slots so the loop unrolls without a runtime
       // branch on vertexCount; high bits are masked off below.
+      const float32_t4 heights = float32_t4(dot(view.minCorner, planeN), dot(view.columns[0], planeN), dot(view.columns[1], planeN), dot(view.columns[2], planeN));
       uint32_t validMask = (1u << vertexCount) - 1u;
       uint32_t clipMask  = 0u;
       NBL_UNROLL
@@ -354,18 +359,19 @@ struct ClippedSilhouette
 
 struct SilEdgeNormals
 {
-   // Sentinel for unused edge slots: dot(dir, (0,0,-1)) = -dir.z. Callers
-   // gate isInside on dir.z > 0, so this dot is always negative for them,
-   // its asuint has the sign bit set, which makes the bitwise-AND
-   // reduction in isInside() pass through the real sign bits unchanged.
-   static SilEdgeNormals initSentinel()
+   // unused edge slots hold the negated horizon, negative against every accepted direction so the real edges decide
+   static SilEdgeNormals initSentinel(const float32_t3 sentinel)
    {
       SilEdgeNormals result;
       NBL_UNROLL
       for (uint32_t i = 0; i < MaxOBBSilhouetteVertices; i++)
-         result.edgeNormals[i] = float32_t3(0.0f, 0.0f, -1.0f);
+         result.edgeNormals[i] = sentinel;
+      result.rcpLocalScale = 1.0f;
       return result;
    }
+
+   // Tangent-frame silhouette: the horizon is +z.
+   static SilEdgeNormals initSentinel() { return initSentinel(float32_t3(0.0f, 0.0f, -1.0f)); }
 
    // Build per-edge cross products from a materialized vertex array.
    static SilEdgeNormals create(float32_t3 vertices[MaxOBBSilhouetteVertices], uint32_t count)
@@ -442,8 +448,9 @@ struct SilEdgeNormals
 
    // Transform edge normals from world-space to the pyramid's local frame in-place.
    // After this, edgeNormals[i] = (dot(n, axis1), dot(n, axis2), dot(n, axis3))
-   // and isInsideLocal() can do 2-FMA half-plane tests without extra storage.
+   // and isInsideLocal() can do 2-FMA half-plane tests.
    // NOTE: destroys world-space normals, isInside() will no longer work correctly.
+   // Without a vertex count every slot, sentinels included, sets the packing scale; createLocal() excludes them.
    void transformToLocal(float32_t3 axis1, float32_t3 axis2, float32_t3 axis3)
    {
       NBL_UNROLL
@@ -452,177 +459,104 @@ struct SilEdgeNormals
          float32_t3 n   = edgeNormals[i];
          edgeNormals[i] = float32_t3(dot(n, axis1), dot(n, axis2), dot(n, axis3));
       }
+      __packLocal(MaxOBBSilhouetteVertices);
    }
 
-   // 2D gnomonic containment test after transformToLocal().
-   //   dot(dir_unnorm, n_local) = localX * n.x + localY * n.y + n.z
+   // rebuilt from the vertices once the local frame is known, so 7 world-space normals never stay live through a build
+   static SilEdgeNormals createLocal(float32_t3 vertices[MaxOBBSilhouetteVertices], const uint32_t count, const float32_t3 sentinel, const float32_t3 axis1, const float32_t3 axis2, const float32_t3 axis3)
+   {
+      SilEdgeNormals result;
+      NBL_UNROLL
+      for (uint32_t i = 0; i < MaxOBBSilhouetteVertices; i++)
+      {
+         const float32_t3 next = hlsl::select(i + 1u >= count, vertices[0], vertices[(i + 1u) % MaxOBBSilhouetteVertices]);
+         const float32_t3 n    = hlsl::select(i < count, cross(vertices[i], next), sentinel);
+         result.edgeNormals[i] = float32_t3(dot(n, axis1), dot(n, axis2), dot(n, axis3));
+      }
+      result.__packLocal(count);
+      return result;
+   }
+
+   // The test value localX * n.x + localY * n.y + n.z is unchanged for (localX / s, localY / s) against (s * n.x, s * n.y, n.z).
+   // An edge's line lies |n.z| / |n.xy| from the pyramid axis, and a small or distant light's silhouette can be narrower than
+   // the ~3e-5 the 16-bit octahedral code moves an unscaled line by. With s the farthest real edge's distance every packed
+   // normal is O(1) in all components, so the quantization moves each edge by a fraction of the silhouette instead.
+   void __packLocal(const uint32_t count)
+   {
+      float32_t sSq = 0.0f;
+      NBL_UNROLL
+      for (uint32_t i = 0; i < MaxOBBSilhouetteVertices; i++)
+      {
+         const float32_t3 n      = edgeNormals[i];
+         const float32_t  xyLenSq = n.x * n.x + n.y * n.y;
+         const float32_t  distSq  = n.z * n.z / xyLenSq;
+         const bool       real    = hlsl::select(i < count, xyLenSq > 0.0f, false);
+         sSq                      = hlsl::select(real, hlsl::max(sSq, distSq), sSq);
+      }
+      // no real edge off the axis (or an inf/NaN distance) keeps the unscaled code
+      const float32_t s = hlsl::select(hlsl::select(sSq > 0.0f, sSq < numeric_limits<float32_t>::max, false), hlsl::sqrt(sSq), 1.0f);
+      rcpLocalScale     = 1.0f / s;
+      packedLocal0123   = uint32_t4(__packOct16(__scaleXY(edgeNormals[0], s)), __packOct16(__scaleXY(edgeNormals[1], s)), __packOct16(__scaleXY(edgeNormals[2], s)), __packOct16(__scaleXY(edgeNormals[3], s)));
+      packedLocal456    = uint32_t3(__packOct16(__scaleXY(edgeNormals[4], s)), __packOct16(__scaleXY(edgeNormals[5], s)), __packOct16(__scaleXY(edgeNormals[6], s)));
+   }
+   static float32_t3 __scaleXY(const float32_t3 n, const float32_t s) { return float32_t3(n.x * s, n.y * s, n.z); }
+
+   // the half-plane test only needs the normal's direction, 16+16 bit octahedral keeps 7 registers live instead of 21
+   static uint32_t __packOct16(float32_t3 n)
+   {
+      // a zero normal (degenerate edge) dotted to 0 before; -z dots negative with every accepted direction, same verdict
+      const float32_t l1  = hlsl::abs(n.x) + hlsl::abs(n.y) + hlsl::abs(n.z);
+      n                   = hlsl::select(l1 > 0.0f, n, float32_t3(0.0f, 0.0f, -1.0f));
+      const float32_t2 nd = hlsl::clamp(math::OctahedralTransform<float32_t>::dirToNDC(n), float32_t2(-1.0f, -1.0f), float32_t2(1.0f, 1.0f));
+      const int32_t2   q  = int32_t2(hlsl::floor(nd * 32767.0f + float32_t2(0.5f, 0.5f)));
+      const uint32_t2 u   = hlsl::bit_cast<uint32_t2>(q);
+      return (u.x & 0xFFFFu) | (u.y << 16);
+   }
+   // unnormalized, the sign test does not need a unit vector
+   static float32_t3 __unpackOct16(const uint32_t packed)
+   {
+      const float32_t2 nd = float32_t2(int32_t2(hlsl::bit_cast<int32_t>(packed << 16) >> 16, hlsl::bit_cast<int32_t>(packed) >> 16)) * (1.0f / 32767.0f);
+      const float32_t  z  = 1.0f - hlsl::abs(nd.x) - hlsl::abs(nd.y);
+      return float32_t3(hlsl::select(z < 0.0f, math::OctahedralTransform<float32_t>::__foldToUpperHemisphere(nd), nd), z);
+   }
+   static float32_t __localDot(const uint32_t packed, const float32_t localX, const float32_t localY)
+   {
+      const float32_t3 n = __unpackOct16(packed);
+      return localX * n.x + localY * n.y + n.z;
+   }
+
+   // 2D gnomonic containment test after transformToLocal(): dot(dir_unnorm, n_local) = localX * n.x + localY * n.y + n.z,
+   // in the coordinates the normals were packed for (see __packLocal)
    bool isInsideLocal(float32_t localX, float32_t localY)
    {
-      float32_t maxDot = localX * edgeNormals[0].x + localY * edgeNormals[0].y + edgeNormals[0].z;
-      maxDot           = hlsl::max(maxDot, localX * edgeNormals[1].x + localY * edgeNormals[1].y + edgeNormals[1].z);
-      maxDot           = hlsl::max(maxDot, localX * edgeNormals[2].x + localY * edgeNormals[2].y + edgeNormals[2].z);
-      maxDot           = hlsl::max(maxDot, localX * edgeNormals[3].x + localY * edgeNormals[3].y + edgeNormals[3].z);
-      maxDot           = hlsl::max(maxDot, localX * edgeNormals[4].x + localY * edgeNormals[4].y + edgeNormals[4].z);
-      maxDot           = hlsl::max(maxDot, localX * edgeNormals[5].x + localY * edgeNormals[5].y + edgeNormals[5].z);
-      maxDot           = hlsl::max(maxDot, localX * edgeNormals[6].x + localY * edgeNormals[6].y + edgeNormals[6].z);
+      localX *= rcpLocalScale;
+      localY *= rcpLocalScale;
+#if NBL_SIL_SIGNBIT_INSIDE
+      // sign-bit AND reduction, as in isInside(): integer ANDs instead of fmaxes
+      const uint32_t allNeg = asuint(__localDot(packedLocal0123.x, localX, localY)) & asuint(__localDot(packedLocal0123.y, localX, localY)) &
+                              asuint(__localDot(packedLocal0123.z, localX, localY)) & asuint(__localDot(packedLocal0123.w, localX, localY)) &
+                              asuint(__localDot(packedLocal456.x, localX, localY)) & asuint(__localDot(packedLocal456.y, localX, localY)) &
+                              asuint(__localDot(packedLocal456.z, localX, localY));
+      return (allNeg & 0x80000000u) != 0u;
+#else
+      float32_t maxDot = __localDot(packedLocal0123.x, localX, localY);
+      maxDot           = hlsl::max(maxDot, __localDot(packedLocal0123.y, localX, localY));
+      maxDot           = hlsl::max(maxDot, __localDot(packedLocal0123.z, localX, localY));
+      maxDot           = hlsl::max(maxDot, __localDot(packedLocal0123.w, localX, localY));
+      maxDot           = hlsl::max(maxDot, __localDot(packedLocal456.x, localX, localY));
+      maxDot           = hlsl::max(maxDot, __localDot(packedLocal456.y, localX, localY));
+      maxDot           = hlsl::max(maxDot, __localDot(packedLocal456.z, localX, localY));
       return maxDot <= 0.0f;
+#endif // NBL_SIL_SIGNBIT_INSIDE
    }
 
    float32_t3 edgeNormals[MaxOBBSilhouetteVertices];
+   // local-frame octahedral copies as vectors, an array would be indexed through local memory
+   uint32_t4  packedLocal0123;
+   uint32_t3  packedLocal456;
+   // 1 / the gnomonic scale the packed normals were built for
+   float32_t  rcpLocalScale;
 };
-
-// Spherical-law-of-cosines (cos,sin) of the polygon interior angle at vertex `cur`,
-// given its CCW neighbors `prev` and `next` (all unit vectors). Each call is
-// 3 dots + 4 sqrts + 1 div; no transcendentals. Fed into sincos_accumulator
-// so the entire polygon sum collapses to a single acos at the end.
-inline void _silAddInteriorAngle(NBL_REF_ARG(math::sincos_accumulator<float32_t>) acc, float32_t3 prev, float32_t3 cur, float32_t3 next)
-{
-   const float32_t cL = hlsl::dot(prev, cur);
-   const float32_t cR = hlsl::dot(cur, next);
-   const float32_t cO = hlsl::dot(prev, next);
-   const float32_t sL = hlsl::sqrt(hlsl::max(1.0f - cL * cL, 0.0f));
-   const float32_t sR = hlsl::sqrt(hlsl::max(1.0f - cR * cR, 0.0f));
-   const float32_t r  = 1.0f / hlsl::max(sL * sR, 1e-30f);
-   const float32_t cA = hlsl::clamp((cO - cL * cR) * r, -1.0f, 1.0f);
-   const float32_t sA = hlsl::sqrt(hlsl::max(1.0f - cA * cA, 0.0f));
-   acc.addAngle(cA, sA);
-}
-
-// Spherical polygon area = NEE-technique solid angle from silhouette.shadingPoint.
-// Girard: area = sum(interior angles) - (n - 2) * pi. We sum interior angles via
-// math::sincos_accumulator (one transcendental total) and subtract the constant
-// offset analytically. Cascade-on-count keeps each verts[K] read at a literal slot.
-inline float32_t silhouetteSolidAngle(NBL_CONST_REF_ARG(ClippedSilhouette) silhouette, NBL_CONST_REF_ARG(shapes::OBBView<float32_t>) view)
-{
-   const uint32_t n = silhouette.count;
-   if (n < 3u)
-      return 0.0f;
-
-   float32_t3 v[MaxOBBSilhouetteVertices];
-   silhouette.materializeNormalized(view, v);
-
-   using accum_t = math::sincos_accumulator<float32_t>;
-   accum_t acc;
-   acc.runningSum = complex_t<float32_t>::create(1.0f, 0.0f);
-   acc.wraparound = 0.0f;
-
-   if (n == 3u)
-   {
-      _silAddInteriorAngle(acc, v[2], v[0], v[1]);
-      _silAddInteriorAngle(acc, v[0], v[1], v[2]);
-      _silAddInteriorAngle(acc, v[1], v[2], v[0]);
-   }
-   else if (n == 4u)
-   {
-      _silAddInteriorAngle(acc, v[3], v[0], v[1]);
-      _silAddInteriorAngle(acc, v[0], v[1], v[2]);
-      _silAddInteriorAngle(acc, v[1], v[2], v[3]);
-      _silAddInteriorAngle(acc, v[2], v[3], v[0]);
-   }
-   else if (n == 5u)
-   {
-      _silAddInteriorAngle(acc, v[4], v[0], v[1]);
-      _silAddInteriorAngle(acc, v[0], v[1], v[2]);
-      _silAddInteriorAngle(acc, v[1], v[2], v[3]);
-      _silAddInteriorAngle(acc, v[2], v[3], v[4]);
-      _silAddInteriorAngle(acc, v[3], v[4], v[0]);
-   }
-   else if (n == 6u)
-   {
-      _silAddInteriorAngle(acc, v[5], v[0], v[1]);
-      _silAddInteriorAngle(acc, v[0], v[1], v[2]);
-      _silAddInteriorAngle(acc, v[1], v[2], v[3]);
-      _silAddInteriorAngle(acc, v[2], v[3], v[4]);
-      _silAddInteriorAngle(acc, v[3], v[4], v[5]);
-      _silAddInteriorAngle(acc, v[4], v[5], v[0]);
-   }
-   else // n == 7
-   {
-      _silAddInteriorAngle(acc, v[6], v[0], v[1]);
-      _silAddInteriorAngle(acc, v[0], v[1], v[2]);
-      _silAddInteriorAngle(acc, v[1], v[2], v[3]);
-      _silAddInteriorAngle(acc, v[2], v[3], v[4]);
-      _silAddInteriorAngle(acc, v[3], v[4], v[5]);
-      _silAddInteriorAngle(acc, v[4], v[5], v[6]);
-      _silAddInteriorAngle(acc, v[5], v[6], v[0]);
-   }
-
-   // getClampedSumOfArccosMinusPi returns sum - pi; we need sum - (n-2)*pi.
-   const float32_t area = acc.getClampedSumOfArccosMinusPi() - float32_t(n - 3u) * numbers::pi<float32_t>;
-   return hlsl::max(area, 0.0f);
-}
-
-// Cheap NEE-pdf evaluator: returns 1/solidAngle if `dir` lies inside the
-// silhouette polygon as seen from silhouette.shadingPoint, 0 otherwise.
-// For the BSDF-side MIS path; scores the NEE technique's pdf for a BSDF-sampled
-// direction without constructing a full SphericalPyramid (skips caliper search,
-// axis selection, inner-sampler creation).
-//
-// `dir` is a unit world-space direction from silhouette.shadingPoint toward the
-// queried point.
-inline float32_t silhouettePdfAt(NBL_CONST_REF_ARG(ClippedSilhouette) silhouette, NBL_CONST_REF_ARG(shapes::OBBView<float32_t>) view, float32_t3 dir)
-{
-   if (silhouette.count < 3u)
-      return 0.0f;
-
-   float32_t3 verts[MaxOBBSilhouetteVertices];
-   silhouette.materializeNormalized(view, verts);
-
-   SilEdgeNormals en = SilEdgeNormals::create(verts, silhouette.count);
-   if (!en.isInside(dir))
-      return 0.0f;
-
-   // Reuse the unit-vert array for the solid-angle sum. (Inline rather than
-   // calling silhouetteSolidAngle to avoid re-materializing.)
-   using accum_t = math::sincos_accumulator<float32_t>;
-   accum_t acc;
-   acc.runningSum = complex_t<float32_t>::create(1.0f, 0.0f);
-   acc.wraparound = 0.0f;
-
-   const uint32_t n = silhouette.count;
-   if (n == 3u)
-   {
-      _silAddInteriorAngle(acc, verts[2], verts[0], verts[1]);
-      _silAddInteriorAngle(acc, verts[0], verts[1], verts[2]);
-      _silAddInteriorAngle(acc, verts[1], verts[2], verts[0]);
-   }
-   else if (n == 4u)
-   {
-      _silAddInteriorAngle(acc, verts[3], verts[0], verts[1]);
-      _silAddInteriorAngle(acc, verts[0], verts[1], verts[2]);
-      _silAddInteriorAngle(acc, verts[1], verts[2], verts[3]);
-      _silAddInteriorAngle(acc, verts[2], verts[3], verts[0]);
-   }
-   else if (n == 5u)
-   {
-      _silAddInteriorAngle(acc, verts[4], verts[0], verts[1]);
-      _silAddInteriorAngle(acc, verts[0], verts[1], verts[2]);
-      _silAddInteriorAngle(acc, verts[1], verts[2], verts[3]);
-      _silAddInteriorAngle(acc, verts[2], verts[3], verts[4]);
-      _silAddInteriorAngle(acc, verts[3], verts[4], verts[0]);
-   }
-   else if (n == 6u)
-   {
-      _silAddInteriorAngle(acc, verts[5], verts[0], verts[1]);
-      _silAddInteriorAngle(acc, verts[0], verts[1], verts[2]);
-      _silAddInteriorAngle(acc, verts[1], verts[2], verts[3]);
-      _silAddInteriorAngle(acc, verts[2], verts[3], verts[4]);
-      _silAddInteriorAngle(acc, verts[3], verts[4], verts[5]);
-      _silAddInteriorAngle(acc, verts[4], verts[5], verts[0]);
-   }
-   else // n == 7
-   {
-      _silAddInteriorAngle(acc, verts[6], verts[0], verts[1]);
-      _silAddInteriorAngle(acc, verts[0], verts[1], verts[2]);
-      _silAddInteriorAngle(acc, verts[1], verts[2], verts[3]);
-      _silAddInteriorAngle(acc, verts[2], verts[3], verts[4]);
-      _silAddInteriorAngle(acc, verts[3], verts[4], verts[5]);
-      _silAddInteriorAngle(acc, verts[4], verts[5], verts[6]);
-      _silAddInteriorAngle(acc, verts[5], verts[6], verts[0]);
-   }
-   const float32_t area = acc.getClampedSumOfArccosMinusPi() - float32_t(n - 3u) * numbers::pi<float32_t>;
-   return area > 0.0f ? (1.0f / area) : 0.0f;
-}
 
 } // namespace shapes
 } // namespace hlsl
