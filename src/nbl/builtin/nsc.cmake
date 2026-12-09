@@ -206,7 +206,7 @@ struct DeviceConfigCaps
 	endif()
 
 	if(IMPL_LINK_TO)
-		target_link_libraries(${IMPL_LINK_TO} PUBLIC ${IMPL_TARGET})
+		target_link_libraries(${IMPL_LINK_TO} PUBLIC "$<BUILD_INTERFACE:${IMPL_TARGET}>")
 	endif()
 
 	if(IS_ABSOLUTE "${IMPL_INCLUDE}")

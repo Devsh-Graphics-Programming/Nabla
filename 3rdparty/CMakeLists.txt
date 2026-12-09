@@ -351,7 +351,7 @@ if(NBL_BUILD_IMGUI)
 			endif()
 		endforeach()
 		set(NBL_IMGUI_SYSTEM_DEPENDENCIES "${NBL_IMGUI_SYSTEM_DEPENDENCIES}" PARENT_SCOPE)
-		install(TARGETS imgui implot imguizmo freetype zlibstatic EXPORT NablaImGuiExportTargets
+		install(TARGETS imgui implot imguizmo freetype EXPORT NablaImGuiExportTargets
 			ARCHIVE DESTINATION ${_NBL_CPACK_PACKAGE_RELATIVE_ENTRY_}/lib/nbl/ext/ImGui COMPONENT Libraries)
 		foreach(_dir IN ITEMS imgui imguizmo)
 			install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${_dir}/" DESTINATION "include/nbl/3rdparty/${_dir}"
@@ -365,6 +365,11 @@ if(NBL_BUILD_IMGUI)
 		install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/freetype2/include/" "${freetype_BINARY_DIR}/include/"
 			DESTINATION include/freetype2 COMPONENT Headers FILES_MATCHING PATTERN "*.h")
 	endif()
+endif()
+
+if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD AND (NBL_BUILD_IMGUI OR NBL_BUILD_MITSUBA_LOADER))
+	install(TARGETS zlibstatic EXPORT NablaExportTargets
+		ARCHIVE DESTINATION ${_NBL_CPACK_PACKAGE_RELATIVE_ENTRY_}/lib/nbl/3rdparty COMPONENT Libraries)
 endif()
 
 add_library(aesGladman OBJECT

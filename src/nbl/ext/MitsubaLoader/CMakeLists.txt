@@ -58,6 +58,9 @@ nbl_create_ext_library_project(
     ""
 )
 
+set_target_properties(${LIB_NAME} PROPERTIES EXPORT_NAME ext::MitsubaLoader)
+add_library(Nabla::ext::MitsubaLoader ALIAS ${LIB_NAME})
+
 add_compile_definitions(XML_STATIC)
 
 add_dependencies(NblExtMITSUBA_LOADER ${MITSUBA_LOADER_DEPENDENTS})

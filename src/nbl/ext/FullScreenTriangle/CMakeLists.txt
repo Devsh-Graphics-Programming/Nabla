@@ -56,4 +56,5 @@ NBL_CREATE_RESOURCE_ARCHIVE(
     BUILTINS ${KEYS}
 )
 
+set_target_properties(${LIB_NAME} PROPERTIES EXPORT_NAME ext::FullScreenTriangle)
 add_library(Nabla::ext::FullScreenTriangle ALIAS ${LIB_NAME})
