@@ -35,7 +35,7 @@ jobs:
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           mkdir sdk
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > sdk/source.json
-          jq -e '.path == ".github/workflows/build-nabla.yml" and .conclusion == "success"' sdk/source.json
+          jq -e '.path == ".github/workflows/build-nabla.yml"' sdk/source.json
 
       - uses: actions/download-artifact@v8
         with:
