@@ -115,12 +115,9 @@ struct bound_t
             len = newLen;
             comp_step(accessor,testPoint);
         }
-        while (len)
-        {
-            // could unroll 3 times or more
+        // stop at one element, the final step below decides it; a pass at len 1 or 0 re-reads that same element
+        while (len > 1u)
             iteration(accessor);
-            iteration(accessor);
-        }
         comp_step(accessor,it,it+1u);
         return it;
     }
@@ -142,7 +139,9 @@ struct bound_t
 
     void comp_step(NBL_REF_ARG(Accessor) accessor, const uint32_t testPoint, const uint32_t rightBegin)
     {
-        if (compare(accessor[testPoint],value))
+        typename Accessor::value_type val;
+        accessor.get(testPoint, val);
+        if (compare(val,value))
             it = rightBegin;
     }
     void comp_step(NBL_REF_ARG(Accessor) accessor, const uint32_t testPoint)
