@@ -134,9 +134,10 @@ struct ProjectedSphericalQuad
 
     codomain_type generate(const domain_type u, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
     {
-        const vector2_type offset = rectangleSampler.generateSurfaceOffset(u, cache.rectangleSamplerCache);
-        cache.valid = insideQuad(offset);
-        const vector3_type local = rectangleSampler.sphrect.r0 + vector3_type(offset, scalar_type(0));
+        const vector2_type localXY = rectangleSampler.generateLocalBasisXY(u, cache.rectangleSamplerCache);
+        // edges are relative to the r0 corner
+        cache.valid = insideQuad(localXY - rectangleSampler.sphrect.r0.xy);
+        const vector3_type local = vector3_type(localXY, rectangleSampler.sphrect.r0.z);
         return hlsl::mul(hlsl::transpose(basis), hlsl::normalize(local)); 
     }
 
@@ -150,13 +151,13 @@ struct ProjectedSphericalQuad
     {
         if (!cache.valid) return density_type(0);
         if (UsePdfAsWeight) return rectangleSampler.forwardPdf(u, cache.rectangleSamplerCache);
-        return rectangleSampler.rcpSolidAngle;
+        return rectangleSampler.sphrect.rcpSolidAngle;
     }
 
     density_type backwardPdf(const codomain_type L) NBL_CONST_MEMBER_FUNC
     {
         if (!intersectQuad(L)) return scalar_type(0);
-        return rectangleSampler.backwardPdf(rectangleSampler.sphrect.generateInverse(L));
+        return rectangleSampler.backwardPdf(L);
     }
 
     template<typename C = bool_constant<UsePdfAsWeight> NBL_FUNC_REQUIRES(C::value&& UsePdfAsWeight)
@@ -169,7 +170,7 @@ struct ProjectedSphericalQuad
       weight_type backwardWeight(const codomain_type L) NBL_CONST_MEMBER_FUNC
     {
         if (!intersectQuad(L)) return scalar_type(0);
-        return rectangleSampler.rcpSolidAngle;
+        return rectangleSampler.sphrect.rcpSolidAngle;
     }
 
     rectangle_sampler_type rectangleSampler;

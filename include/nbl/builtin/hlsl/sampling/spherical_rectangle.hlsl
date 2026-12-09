@@ -217,13 +217,13 @@ struct SphericalRectangle
     domain_type generateInverse(const codomain_type L) NBL_CONST_MEMBER_FUNC
     {
         const scalar_type xu = L.x * r0.z / L.z;
-        const SphericalRectangle<T> subRect = create(r0, vector2_type(xu - r0.x, extents.y));
-        const scalar_type d_2 = xu * xu + r0.z * r0.z;
-        const scalar_type r1y = r0.y + extents.y;
-        const scalar_type h0 = r0.y * hlsl::rsqrt<scalar_type>(d_2 + r0.y * r0.y);
-        const scalar_type h1 = r1y * hlsl::rsqrt<scalar_type>(d_2 + r1y * r1y);
-        const domain_type u = domain_type(subRect.solidAngle / solidAngle, (L.y - h0) / (h1 - h0));
-        return u;
+        if (AreaFallback && areaFallback)
+            return (vector2_type(xu, L.y * r0.z / L.z) - r0.xy) / extents;
+        const scalar_type subSolidAngle = shapes::SphericalRectangle<T>::solidAngleFromLocal(r0, vector2_type(xu - r0.x, extents.y)).value;
+        const scalar_type d_2 = xu * xu + r0zSq;
+        const scalar_type h0 = r0.y * hlsl::rsqrt<scalar_type>(d_2 + rySq.x);
+        const scalar_type h1 = r1.y * hlsl::rsqrt<scalar_type>(d_2 + rySq.y);
+        return domain_type(subSolidAngle * rcpSolidAngle, (L.y - h0) / (h1 - h0));
     }
 
    // its basically the hitpoint minus the observer origin

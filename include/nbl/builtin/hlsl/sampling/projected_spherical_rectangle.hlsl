@@ -145,6 +145,21 @@ struct ProjectedSphericalRectangle
       return dir;
    }
 
+   // returns the hit point on the rectangle plane in the local frame's XY (includes the r0 corner), z is sphrect.r0.z
+   vector2_type generateLocalBasisXY(const domain_type u, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
+   {
+      const vector2_type warped = bilinearPatch.generate(u, cache.bilinearCache);
+      typename SphericalRectangle<scalar_type>::cache_type sphrectCache;
+      const vector2_type xy = sphrect.generateLocalBasisXY(warped, sphrectCache);
+      cache.sphrectPdf      = sphrectCache.pdf;
+      NBL_IF_CONSTEXPR(!UsePdfAsWeight)
+      {
+         const vector3_type dir = vector3_type(xy, sphrect.r0.z);
+         cache.absNdotL         = hlsl::abs(hlsl::dot(dir, receiverNormalLocal)) * hlsl::rsqrt(hlsl::dot(dir, dir));
+      }
+      return xy;
+   }
+
    // returns a unnormalized 3D direction in the global frame
    codomain_type generateUnnormalized(const domain_type u, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
    {
@@ -181,22 +196,17 @@ struct ProjectedSphericalRectangle
       return cache.absNdotL / projSolidAngle;
    }
 
-   // Unimplemented
+   // L is a unit world direction that hits the rectangle; inverts the sphrect warp to find the bilinear patch's output
    density_type backwardPdf(const codomain_type L) NBL_CONST_MEMBER_FUNC
    {
-      return hlsl::numeric_limits<density_type>::quiet_NaN;
+      const vector2_type warped = sphrect.generateInverse(hlsl::mul(sphrect.basis, L));
+      return bilinearPatch.backwardPdf(warped) * sphrect.backwardPdf(L);
    }
 
    weight_type backwardWeight(const codomain_type L) NBL_CONST_MEMBER_FUNC
    {
       NBL_IF_CONSTEXPR(UsePdfAsWeight)
-      {
-#if 0
-			const vector2_type warped = sphrect.generateInvese(L); // TODO: implement `generateInverse`
-			return bilinearPatch.backwardPdf(warped) / sphrect.solidAngle;
-#endif
-         return hlsl::numeric_limits<weight_type>::quiet_NaN;
-      }
+         return backwardPdf(L);
       // make the MIS weight always abs because even when receiver is a BRDF, the samples in lower hemisphere will get killed and MIS weight never used
       return hlsl::abs(hlsl::dot(L, receiverNormal)) / projSolidAngle;
    }
