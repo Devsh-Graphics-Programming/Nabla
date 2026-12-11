@@ -18,6 +18,16 @@ namespace hlsl
 namespace sampling
 {
 
+enum SphericalWeightMethod : uint16_t
+{
+    SWM_PDF,
+    SWM_PROJECTED_SOLID_ANGLE,
+    SWM_SOLID_ANGLE
+};
+
+namespace impl
+{
+
 // "Practical Warps" projected solid angle sampler for spherical triangles.
 //
 // How it works:
@@ -32,10 +42,9 @@ namespace sampling
 // poor in practice. Once confirmed by testing, remove the false path and stop storing
 // receiverNormal, receiverWasBSDF, and rcpProjSolidAngle as members.
 // Template parameter `AreaFallback`: forwarded to the inner SphericalTriangle, used when created with the vertices.
-template<typename T, bool UsePdfAsWeight = true, bool AreaFallback = true, bool UseProjectedSolidAngleAsWeight = true>
-struct ProjectedSphericalTriangle
+template<typename T, bool AreaFallback, typename Sampler>
+struct ProjectedSphericalTriangleBase
 {
-    using this_t = ProjectedSphericalTriangle<T, UsePdfAsWeight, AreaFallback, UseProjectedSolidAngleAsWeight>;
     using sphtri_type = SphericalTriangle<T, STA_ARVO, AreaFallback>;
     using scalar_type = T;
     using vector2_type = vector<T, 2>;
@@ -54,45 +63,38 @@ struct ProjectedSphericalTriangle
     {
         typename Bilinear<scalar_type>::cache_type bilinearCache;
         typename sphtri_type::cache_type sphtriCache;
-        vector3_type L; // TODO: erase when UsePdfAsWeight==false
     };
 
-    static this_t create(NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type _receiverNormal, const bool _receiverWasBSDF)
+    static Sampler create(NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type _receiverNormal, const bool _receiverWasBSDF)
     {
         return createAround(sphtri_type::create(shape), shape, _receiverNormal, _receiverWasBSDF);
     }
 
     // the world-space vertices let small triangles fall back to area sampling under the warp
-    static this_t create(NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type vertices[3], const vector3_type origin, const vector3_type _receiverNormal, const bool _receiverWasBSDF)
+    static Sampler create(NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type vertices[3], const vector3_type origin, const vector3_type _receiverNormal, const bool _receiverWasBSDF)
     {
         return createAround(sphtri_type::create(shape, vertices, origin), shape, _receiverNormal, _receiverWasBSDF);
     }
 
     // Shouldn't produce NAN if all corners have 0 proj solid angle due to min density adds/clamps in the linear sampler
-    static this_t createAround(NBL_CONST_REF_ARG(sphtri_type) _sphtri, NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type _receiverNormal, const bool _receiverWasBSDF)
+    static Sampler createAround(NBL_CONST_REF_ARG(sphtri_type) _sphtri, NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type _receiverNormal, const bool _receiverWasBSDF)
     {
-        this_t retval;
-        retval.sphtri = _sphtri;
+        Sampler retval;
+        retval.initialize(_sphtri, shape, _receiverNormal, _receiverWasBSDF);
+        return retval;
+    }
+
+    void initialize(NBL_CONST_REF_ARG(sphtri_type) _sphtri, NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type _receiverNormal, const bool _receiverWasBSDF)
+    {
+        sphtri = _sphtri;
 
         const scalar_type minimumProjSolidAngle = 0.0;
         matrix<T, 3, 3> m = matrix<T, 3, 3>(shape.vertices[0], shape.vertices[1], shape.vertices[2]);
         const vector3_type bxdfPdfAtVertex = math::conditionalAbsOrMax(_receiverWasBSDF, hlsl::mul(m, _receiverNormal), hlsl::promote<vector3_type>(minimumProjSolidAngle));
-        retval.bilinearPatch = Bilinear<scalar_type>::create(bxdfPdfAtVertex.yyxz);
-
-        retval.receiverNormal = _receiverNormal;
-        retval.receiverWasBSDF = _receiverWasBSDF;
-        retval.rcpProjSolidAngle = scalar_type(0.0);
-        NBL_IF_CONSTEXPR(!UsePdfAsWeight && UseProjectedSolidAngleAsWeight)
-        {
-            const scalar_type projSA = shape.projectedSolidAngle(_receiverNormal);
-            if (projSA > scalar_type(0.0))
-                retval.rcpProjSolidAngle = scalar_type(1.0) / projSA;
-        }
-
-        return retval;
+        bilinearPatch = Bilinear<scalar_type>::create(bxdfPdfAtVertex.yyxz);
     }
 
-    static this_t createInTangentSpace(const vector3_type vertices[VertexCount])
+    static Sampler createInTangentSpace(const vector3_type vertices[VertexCount])
     {
         const vector3_type origin = vector3_type(0, 0, 0);
         const vector3_type normal = vector3_type(0, 0, 1);
@@ -103,24 +105,12 @@ struct ProjectedSphericalTriangle
     codomain_type generate(const domain_type u, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
     {
         const vector2_type warped = bilinearPatch.generate(u, cache.bilinearCache);
-        const codomain_type L = sphtri.generate(warped, cache.sphtriCache);
-        NBL_IF_CONSTEXPR(!UsePdfAsWeight && UseProjectedSolidAngleAsWeight)
-            cache.L = L;
-        return L;
+        return sphtri.generate(warped, cache.sphtriCache);
     }
 
     density_type forwardPdf(const domain_type u, const cache_type cache) NBL_CONST_MEMBER_FUNC
     {
         return sphtri.forwardPdf(u,cache.sphtriCache) * bilinearPatch.forwardPdf(u,cache.bilinearCache);
-    }
-
-    weight_type forwardWeight(const domain_type u, const cache_type cache) NBL_CONST_MEMBER_FUNC
-    {
-        NBL_IF_CONSTEXPR (UsePdfAsWeight)
-            return forwardPdf(u, cache);
-        else NBL_IF_CONSTEXPR (UseProjectedSolidAngleAsWeight)
-            return backwardWeight(cache.L);
-        return sphtri.rcpSolidAngle;
     }
 
     density_type backwardPdf(const codomain_type L) NBL_CONST_MEMBER_FUNC
@@ -130,26 +120,98 @@ struct ProjectedSphericalTriangle
     }
 
 
-    template<typename C=bool_constant<UsePdfAsWeight> NBL_FUNC_REQUIRES(C::value && UsePdfAsWeight)
-    weight_type backwardWeight(const codomain_type L) NBL_CONST_MEMBER_FUNC
-    {
-        return backwardPdf(L);
-    }
-
-    template<typename C=bool_constant<!UsePdfAsWeight> NBL_FUNC_REQUIRES(C::value && !UsePdfAsWeight)
-    weight_type backwardWeight(const codomain_type L) NBL_CONST_MEMBER_FUNC
-    {
-        NBL_IF_CONSTEXPR (UseProjectedSolidAngleAsWeight)
-        {
-            const scalar_type abs_cos_theta = math::conditionalAbsOrMax(receiverWasBSDF, hlsl::dot(receiverNormal, L), scalar_type(0.0));
-            return abs_cos_theta * rcpProjSolidAngle;
-        }
-        return sphtri.rcpSolidAngle;
-    }
-
     sphtri_type sphtri;
     Bilinear<scalar_type> bilinearPatch;
-    scalar_type rcpProjSolidAngle;
+};
+
+}
+
+template<typename T, SphericalWeightMethod WeightMethod = SWM_PDF, bool AreaFallback = true>
+struct ProjectedSphericalTriangle;
+
+template<typename T, bool AreaFallback>
+struct ProjectedSphericalTriangle<T, SWM_PDF, AreaFallback>
+    : impl::ProjectedSphericalTriangleBase<T, AreaFallback, ProjectedSphericalTriangle<T, SWM_PDF, AreaFallback> >
+{
+    using this_t = ProjectedSphericalTriangle<T, SWM_PDF, AreaFallback>;
+    using base_t = impl::ProjectedSphericalTriangleBase<T, AreaFallback, this_t>;
+
+    T forwardWeight(const vector<T, 2> u, const typename base_t::cache_type cache) NBL_CONST_MEMBER_FUNC
+    {
+        return base_t::forwardPdf(u, cache);
+    }
+
+    T backwardWeight(const vector<T, 3> L) NBL_CONST_MEMBER_FUNC
+    {
+        return base_t::backwardPdf(L);
+    }
+};
+
+template<typename T, bool AreaFallback>
+struct ProjectedSphericalTriangle<T, SWM_SOLID_ANGLE, AreaFallback>
+    : impl::ProjectedSphericalTriangleBase<T, AreaFallback, ProjectedSphericalTriangle<T, SWM_SOLID_ANGLE, AreaFallback> >
+{
+    using this_t = ProjectedSphericalTriangle<T, SWM_SOLID_ANGLE, AreaFallback>;
+    using base_t = impl::ProjectedSphericalTriangleBase<T, AreaFallback, this_t>;
+
+    T forwardWeight(const vector<T, 2> u, const typename base_t::cache_type cache) NBL_CONST_MEMBER_FUNC
+    {
+        return (NBL_DEREF_THIS).sphtri.rcpSolidAngle;
+    }
+
+    T backwardWeight(const vector<T, 3> L) NBL_CONST_MEMBER_FUNC
+    {
+        return (NBL_DEREF_THIS).sphtri.rcpSolidAngle;
+    }
+};
+
+template<typename T, bool AreaFallback>
+struct ProjectedSphericalTriangle<T, SWM_PROJECTED_SOLID_ANGLE, AreaFallback>
+    : impl::ProjectedSphericalTriangleBase<T, AreaFallback, ProjectedSphericalTriangle<T, SWM_PROJECTED_SOLID_ANGLE, AreaFallback> >
+{
+    using this_t = ProjectedSphericalTriangle<T, SWM_PROJECTED_SOLID_ANGLE, AreaFallback>;
+    using base_t = impl::ProjectedSphericalTriangleBase<T, AreaFallback, this_t>;
+    using sphtri_type = typename base_t::sphtri_type;
+    using vector3_type = vector<T, 3>;
+
+    struct cache_type
+    {
+        typename base_t::cache_type samplingCache;
+        vector3_type L; // TODO: erase when UsePdfAsWeight==false
+    };
+
+    void initialize(NBL_CONST_REF_ARG(sphtri_type) sphtri, NBL_REF_ARG(shapes::SphericalTriangle<T>) shape, const vector3_type normal, const bool wasBSDF)
+    {
+        base_t::initialize(sphtri, shape, normal, wasBSDF);
+        receiverNormal = normal;
+        receiverWasBSDF = wasBSDF;
+        const T projSA = shape.projectedSolidAngle(normal);
+        rcpProjSolidAngle = projSA > T(0.0) ? T(1.0) / projSA : T(0.0);
+    }
+
+    vector3_type generate(const vector<T, 2> u, NBL_REF_ARG(cache_type) cache) NBL_CONST_MEMBER_FUNC
+    {
+        cache.L = base_t::generate(u, cache.samplingCache);
+        return cache.L;
+    }
+
+    T forwardPdf(const vector<T, 2> u, const cache_type cache) NBL_CONST_MEMBER_FUNC
+    {
+        return base_t::forwardPdf(u, cache.samplingCache);
+    }
+
+    T forwardWeight(const vector<T, 2> u, const cache_type cache) NBL_CONST_MEMBER_FUNC
+    {
+        return backwardWeight(cache.L);
+    }
+
+    T backwardWeight(const vector3_type L) NBL_CONST_MEMBER_FUNC
+    {
+        const T abs_cos_theta = math::conditionalAbsOrMax(receiverWasBSDF, hlsl::dot(receiverNormal, L), T(0.0));
+        return abs_cos_theta * rcpProjSolidAngle;
+    }
+
+    T rcpProjSolidAngle;
     vector3_type receiverNormal;
     bool receiverWasBSDF;
 };
