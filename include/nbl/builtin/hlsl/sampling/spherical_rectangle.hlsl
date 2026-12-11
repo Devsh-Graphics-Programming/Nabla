@@ -165,7 +165,6 @@ struct SphericalRectangle
 
       // x/hitDist == x * cosElevationOverD; saves two divs vs the obvious form.
       const vector3_type retval = vector3_type(core.xu * cosElevationOverD, core.hv, r0.z * cosElevationOverD);
-      assert(!hlsl::isnan(computeHitT(retval)));
       return retval;
    }
 
@@ -174,7 +173,9 @@ struct SphericalRectangle
       scalar_type dummy;
       const vector3_type localL = generateNormalizedLocal(u, cache, dummy);
       // could return `hlsl::mul(hlsl::tranpose(basis),localL)` or just this
-      return basis[0] * localL[0] + basis[1] * localL[1] + basis[2] * localL[2];
+      const codomain_type retval = basis[0] * localL[0] + basis[1] * localL[1] + basis[2] * localL[2];
+      assert(!hlsl::isnan(computeHitT(retval)));
+      return retval;
    }
 
    // utility to determine maxT for a ray from L shot from the origin which we're sure intersects the rectangle
