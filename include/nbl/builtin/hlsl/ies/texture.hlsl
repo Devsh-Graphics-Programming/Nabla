@@ -53,7 +53,7 @@ struct SProceduralTexture
         return retval;
     }
 
-    // NOTE: DXC fails overload resolution for templated operator() in HLSL, so we use templated __call instead.
+    // NOTE: DXC fails overload resolution for templated operator() in HLSL, so we use templated __call instead. https://github.com/microsoft/DirectXShaderCompiler/issues/7325 last checked 2026-12-05, still broken on DXC main b43c5651
     template<typename Accessor>
     inline float32_t __call(NBL_CONST_REF_ARG(Accessor) accessor, NBL_CONST_REF_ARG(float32_t2) uv) NBL_CONST_MEMBER_FUNC
     {

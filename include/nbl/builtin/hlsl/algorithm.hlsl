@@ -178,40 +178,17 @@ uint32_t upper_bound(NBL_REF_ARG(Accessor) accessor, const uint32_t begin, const
 }
 
 
-namespace impl
-{
-
-// extra indirection due to https://github.com/microsoft/DirectXShaderCompiler/issues/4771
-template<class Accessor, typename T>
-uint32_t lower_bound(NBL_REF_ARG(Accessor) accessor, const uint32_t begin, const uint32_t end, const T value)
-{
-    //using Comparator = nbl::hlsl::less<T>;
-    //Comparator comp;
-    
-    nbl::hlsl::less<T> comp;
-    return nbl::hlsl::lower_bound<Accessor, nbl::hlsl::less<T> >(accessor,begin,end,value,comp);
-}
-template<class Accessor, typename T>
-uint32_t upper_bound(NBL_REF_ARG(Accessor) accessor, const uint32_t begin, const uint32_t end, const T value)
-{
-    //using Comparator = nbl::hlsl::less<T>;
-    //Comparator comp;
-    
-    nbl::hlsl::less<T> comp;
-    return nbl::hlsl::upper_bound<Accessor, nbl::hlsl::less<T> >(accessor,begin,end,value,comp);
-}
-
-}
-
 template<class Accessor>
 uint32_t lower_bound(NBL_REF_ARG(Accessor) accessor, const uint32_t begin, const uint32_t end, const typename Accessor::value_type value)
 {
-    return impl::lower_bound<Accessor,typename Accessor::value_type>(accessor,begin,end,value);
+    nbl::hlsl::less<typename Accessor::value_type> comp;
+    return nbl::hlsl::lower_bound(accessor,begin,end,value,comp);
 }
 template<class Accessor>
 uint32_t upper_bound(NBL_REF_ARG(Accessor) accessor, const uint32_t begin, const uint32_t end, const typename Accessor::value_type value)
 {
-    return impl::upper_bound<Accessor,typename Accessor::value_type>(accessor,begin,end,value);
+    nbl::hlsl::less<typename Accessor::value_type> comp;
+    return nbl::hlsl::upper_bound(accessor,begin,end,value,comp);
 }
 
 

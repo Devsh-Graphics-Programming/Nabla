@@ -331,7 +331,7 @@ struct GreaterEqual : BaseComparison<Signed, Bits, D, storage_t, BitsAlreadySpre
 
 } //namespace impl
 
-// Making this even slightly less ugly is blocked by https://github.com/microsoft/DirectXShaderCompiler/issues/7006
+// Making this even slightly less ugly is blocked by https://github.com/microsoft/DirectXShaderCompiler/issues/7006 (last checked 2026-12-05, still broken on DXC main b43c5651)
 // In particular, `Masks` should be a `const static` member field instead of appearing in every method using it
 template<bool Signed, uint16_t Bits, uint16_t D, typename _uint64_t = uint64_t NBL_PRIMARY_REQUIRES(impl::Dimension<D> && D * Bits <= 64)
 struct code
