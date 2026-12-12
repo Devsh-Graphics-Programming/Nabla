@@ -50,38 +50,17 @@ using emulated_matrix_t4x4 = emulated_matrix<EmulatedType, 4, 4>;
 template<typename EmulatedType>
 using emulated_matrix_t3x4 = emulated_matrix<EmulatedType, 3, 4>;
 
-// i choose to implement it this way because of this DXC bug: https://github.com/microsoft/DirectXShaderCompiler/issues/7007
-#define DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(ROW_COUNT, COLUMN_COUNT) \
-template<typename T> \
-struct matrix_traits<emulated_matrix<T, ROW_COUNT, COLUMN_COUNT> > \
-{ \
-    using scalar_type = T; \
-    using row_type = emulated_vector_t<T, COLUMN_COUNT>; \
-    using transposed_type = emulated_matrix<T, COLUMN_COUNT, ROW_COUNT>; \
-    NBL_CONSTEXPR_STATIC_INLINE uint32_t RowCount = ROW_COUNT; \
-    NBL_CONSTEXPR_STATIC_INLINE uint32_t ColumnCount = COLUMN_COUNT; \
-    NBL_CONSTEXPR_STATIC_INLINE bool Square = RowCount == ColumnCount; \
-    NBL_CONSTEXPR_STATIC_INLINE bool IsMatrix = true; \
+template<typename T, uint32_t N, uint32_t M>
+struct matrix_traits<emulated_matrix<T, N, M> >
+{
+    using scalar_type = T;
+    using row_type = emulated_vector_t<T, M>;
+    using transposed_type = emulated_matrix<T, M, N>;
+    NBL_CONSTEXPR_STATIC_INLINE uint32_t RowCount = N;
+    NBL_CONSTEXPR_STATIC_INLINE uint32_t ColumnCount = M;
+    NBL_CONSTEXPR_STATIC_INLINE bool Square = RowCount == ColumnCount;
+    NBL_CONSTEXPR_STATIC_INLINE bool IsMatrix = true;
 };
-
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(1, 1)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(1, 2)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(1, 3)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(1, 4)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(2, 1)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(2, 2)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(2, 3)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(2, 4)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(3, 1)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(3, 2)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(3, 3)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(3, 4)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(4, 1)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(4, 2)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(4, 3)
-DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION(4, 4)
-
-#undef DEFINE_MATRIX_TRAITS_TEMPLATE_SPECIALIZATION
 
 namespace cpp_compat_intrinsics_impl
 {

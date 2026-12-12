@@ -15,8 +15,7 @@ namespace hlsl
         FLOAT_ROUND_UP
     };*/
 
-    // currently only FLOAT_ROUND_TO_ZERO is supported, cannot implement partial specialization in this case due to dxc bug https://github.com/microsoft/DirectXShaderCompiler/issues/5563
-    // TODO: partial specializations with new template parameter `E_ROUNDING_MODE RoundingMode`
+    // TODO (2026-12-11): the struct can be partially specialized on rounding mode now, see https://godbolt.devsh.eu/z/TGzq44
     template<bool FastMath = true, bool FlushDenormToZero = true>
     struct emulated_float64_t
     {
