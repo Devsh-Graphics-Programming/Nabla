@@ -131,7 +131,7 @@ struct SphericalRectangle
         angle_adder.addCosine(result.cosGamma[1]);
         angle_adder.addCosine(result.cosGamma[2]);
         angle_adder.addCosine(result.cosGamma[3]);
-        result.value = angle_adder.getSumOfArccos() - scalar_type(2.0) * numbers::pi<scalar_type>;
+        result.value = angle_adder.getClampedSumOfArccos() - scalar_type(2.0) * numbers::pi<scalar_type>;
         return result;
     }
 
