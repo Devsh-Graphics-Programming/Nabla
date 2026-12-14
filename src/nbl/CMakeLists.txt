@@ -864,7 +864,6 @@ if(MSVC)
     set_property(TARGET Nabla APPEND PROPERTY
         COMPATIBLE_INTERFACE_STRING NBL_MSVC_RUNTIME_LIBRARY)
 
-    set(_nbl_crt "$<GENEX_EVAL:${_nbl_crt}>")
     target_compile_definitions(Nabla PUBLIC
         "NBL_ABI_DYNAMIC_CRT=$<IN_LIST:${_nbl_crt},MultiThreadedDLL;MultiThreadedDebugDLL>"
         "NBL_ABI_DEBUG_CRT=$<IN_LIST:${_nbl_crt},MultiThreadedDebug;MultiThreadedDebugDLL>")
