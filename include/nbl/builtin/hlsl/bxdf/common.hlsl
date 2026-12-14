@@ -623,8 +623,13 @@ struct SIsotropicMicrofacetCache
             retval.LdotH = hlsl::dot<vector3_type>(computeMicrofacetNormal.L,H);
             retval.NdotH2 = retval.absNdotH * retval.absNdotH;
         }
-        else
-            retval.absNdotH = bit_cast<scalar_type>(numeric_limits<scalar_type>::quiet_NaN);
+        else {
+            const scalar_type qNan = bit_cast<scalar_type>(numeric_limits<scalar_type>::quiet_NaN);
+            retval.absNdotH = qNan;
+            retval.VdotH = qNan;
+            retval.LdotH = qNan;
+            retval.NdotH2 = qNan;
+        }
         return retval;
     }
 
