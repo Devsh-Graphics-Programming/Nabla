@@ -5,6 +5,7 @@
 #define _NBL_BUILTIN_HLSL_PATH_TRACING_UNIDIRECTIONAL_INCLUDED_
 
 #include <nbl/builtin/hlsl/colorspace/EOTF.hlsl>
+#include <nbl/builtin/hlsl/ieee754.hlsl>
 #include <nbl/builtin/hlsl/math/functions.hlsl>
 #include <nbl/builtin/hlsl/sampling/basic.hlsl>
 #include <nbl/builtin/hlsl/path_tracing/concepts.hlsl>
@@ -135,12 +136,11 @@ struct Unidirectional
                 nee_ray.template setInteraction<anisotropic_interaction_type>(interaction);
                 nee_ray.template setBxdf<bxdfnode_type>(bxdf);
                 nee_ray.setT(ret.getT()-0.00001f); // avoid self-intersect
-                tolerance_method_type::template adjust<ray_type>(nee_ray, intersectData.getGeometricNormal(), depth);
+                const vector3_type geomN = intersectData.getGeometricNormal();
+                const vector3_type neeGeomN = ieee754::flipSignIfRHSNegative<vector3_type>(geomN, hlsl::promote<vector3_type>(hlsl::dot<vector3_type>(geomN, direction)));
+                tolerance_method_type::template adjust<ray_type>(nee_ray, neeGeomN, depth);
                 neeQuotient *= ray.getPayloadThroughput();
-                const vector3_type N = interaction.isotropic.getN();
-                const vector3_type L = direction;
-                const scalar_type NdotL = hlsl::dot<vector3_type>(N, L);
-                if (getLuma(neeQuotient) > lumaContributionThreshold && NdotL > 0)
+                if (getLuma(neeQuotient) > lumaContributionThreshold)
                     ray.addPayloadContribution(neeQuotient * intersector_type::traceShadowRay(scene, nee_ray, ret.getLightObjectID()));
             }
         }
@@ -185,7 +185,9 @@ struct Unidirectional
             ray.init(origin, direction);
             ray.template setInteraction<anisotropic_interaction_type>(interaction);
             ray.template setBxdf<bxdfnode_type>(bxdf);
-            tolerance_method_type::template adjust<ray_type>(ray, intersectData.getGeometricNormal(), depth);
+            const vector3_type geomN = intersectData.getGeometricNormal();
+            const vector3_type bsdfGeomN = ieee754::flipSignIfRHSNegative<vector3_type>(geomN, hlsl::promote<vector3_type>(hlsl::dot<vector3_type>(geomN, direction)));
+            tolerance_method_type::template adjust<ray_type>(ray, bsdfGeomN, depth);
 
             return true;
         }
