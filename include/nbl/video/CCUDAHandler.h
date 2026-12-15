@@ -32,7 +32,7 @@ class NVRTC;
 
 namespace cuda_interop
 {
-inline constexpr const char* _CUDA_INTEROP_RUNTIME_PATHS_FILENAME = "nbl_cuda_interop_runtime.json";
+inline constexpr const char* RuntimePathsFileName = _CUDA_INTEROP_RUNTIME_PATHS_FILENAME;
 inline constexpr uint32_t RuntimeVersionComponentCount = 2u;
 using SRuntimeVersion = std::array<int,RuntimeVersionComponentCount>;
 
