@@ -21,7 +21,7 @@ function(nbl_target_link_cuda_interop TARGET_NAME SCOPE)
 }
 ]=])
 	string(CONFIGURE "${_runtime_json}" _runtime_json @ONLY)
-	set(_runtime_json_path "$<TARGET_FILE_DIR:${TARGET_NAME}>/$<CONFIG>_MDd/nbl_cuda_interop_runtime.json")
+	set(_runtime_json_path "$<TARGET_FILE_DIR:${TARGET_NAME}>/$<CONFIG>/nbl_cuda_interop_runtime.json")
 	if(_NBL_CUDA_INTEROP_RUNTIME_JSON)
 		set(_runtime_json_path "${_NBL_CUDA_INTEROP_RUNTIME_JSON}")
 	endif()
