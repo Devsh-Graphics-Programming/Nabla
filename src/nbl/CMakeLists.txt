@@ -417,7 +417,6 @@ if(NBL_CPACK_NO_BUILD_DIRECTORY_MODULES)
 	target_compile_definitions(Nabla PUBLIC NBL_CPACK_NO_BUILD_DIRECTORY_MODULES)
 endif()
 
-target_compile_definitions(Nabla PRIVATE "_CUDA_INTEROP_RUNTIME_PATHS_FILENAME=\"$<CONFIG>/nbl_cuda_interop_runtime.json\"")
 if(NBL_COMPILE_WITH_CUDA)
 	target_compile_definitions(Nabla PRIVATE _NBL_COMPILE_WITH_CUDA_)
 	target_link_libraries(Nabla PRIVATE cuda::cuda-toolkit)
