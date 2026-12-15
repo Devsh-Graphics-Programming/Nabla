@@ -1,0 +1,83 @@
+name: Package SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Build workflow run
+        required: true
+      tag:
+        description: Optional new tag for a draft release
+      artifacts:
+        description: Install artifact pattern
+        default: run-windows-*-install
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            cmake/NablaSDK.cmake.in
+            .github/scripts/generate-sdk.cmake
+          sparse-checkout-cone-mode: false
+
+      - name: Verify source build
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          mkdir sdk
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > sdk/source.json
+          jq -e '.path == ".github/workflows/build-nabla.yml" and .conclusion == "success"' sdk/source.json
+
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          pattern: ${{ inputs.artifacts }}
+          path: incoming
+
+      - name: Package SDKs
+        run: |
+          shopt -s nullglob
+          archives=(incoming/*/*-install.tar)
+          (( ${#archives[@]} ))
+          for archive in "${archives[@]}"; do
+            root=$(mktemp -d)
+            tar -xf "$archive" -C "$root"
+            name=$(basename "$archive" -install.tar)
+            output="$GITHUB_WORKSPACE/sdk/nabla-${name#run-}"
+            (
+              cd "$root/build-ct/install"
+              zip -qr "$output-sdk.zip" . -x '*/examples_tests/*'
+              mapfile -t examples < <(find . -type d -path '*/exe/examples_tests' -prune)
+              if (( ${#examples[@]} )); then zip -qr "$output-examples.zip" "${examples[@]}"; fi
+            )
+          done
+
+      - name: Generate SDK module
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          cmake -DSDK_DIR="$GITHUB_WORKSPACE/sdk" -DREPOSITORY="$GITHUB_REPOSITORY" -DRELEASE_TAG="$RELEASE_TAG" -P .github/scripts/generate-sdk.cmake
+          (cd sdk && sha256sum ./*.zip NablaSDK.cmake > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nabla-sdk-${{ inputs.run_id }}
+          path: sdk
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Create draft release
+        if: inputs.tag != ''
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: gh release create "$RELEASE_TAG" sdk/* --repo "$GITHUB_REPOSITORY" --draft --target "$(jq -r .head_sha sdk/source.json)" --title "$RELEASE_TAG" --notes ""
