@@ -420,6 +420,7 @@ endif()
 if(NBL_COMPILE_WITH_CUDA)
 	target_compile_definitions(Nabla PRIVATE _NBL_COMPILE_WITH_CUDA_)
 	target_link_libraries(Nabla PRIVATE cuda::cuda-toolkit)
+	target_compile_definitions(Nabla PUBLIC "_CUDA_INTEROP_RUNTIME_PATHS_FILENAME=\"$<CONFIG>/nbl_cuda_interop_runtime.json\"")
 endif()
 
 # DXC
