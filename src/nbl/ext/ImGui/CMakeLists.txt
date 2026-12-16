@@ -51,7 +51,12 @@ if(NBL_EMBED_BUILTIN_RESOURCES)
 	LIST_BUILTIN_RESOURCE(RESOURCES_TO_EMBED "fragment.hlsl")
 
 	ADD_CUSTOM_BUILTIN_RESOURCES(${_BR_TARGET_} RESOURCES_TO_EMBED "${_ARCHIVE_ABSOLUTE_ENTRY_PATH_}" "${_ARCHIVE_ENTRY_KEY_}" "nbl::ext::imgui::builtin" "${_OUTPUT_DIRECTORY_HEADER_}" "${_OUTPUT_DIRECTORY_SOURCE_}")
-	# only ImGui.cpp uses the archive, so its objects go straight into the extension's library and there is no second library to install
-	target_sources(${LIB_NAME} PRIVATE $<TARGET_OBJECTS:${_BR_TARGET_}>)
-	target_include_directories(${LIB_NAME} PRIVATE $<TARGET_PROPERTY:${_BR_TARGET_},BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY>)
+	# only ImGui.cpp uses the archive, so compile its generated sources straight into the extension and there is no second library to install
+	# (not through TARGET_OBJECTS, the Visual Studio generator resolves wrong .obj names for sources with $<CONFIG> in their path)
+	get_target_property(_BR_INCLUDE_SEARCH_DIRECTORY_ ${_BR_TARGET_} BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY)
+	get_target_property(_BR_HEADER_DIRECTORY_ ${_BR_TARGET_} BUILTIN_RESOURCES_HEADER_DIRECTORY)
+	get_target_property(_BR_SOURCE_DIRECTORY_ ${_BR_TARGET_} BUILTIN_RESOURCES_SOURCE_DIRECTORY)
+	add_dependencies(${LIB_NAME} ${_BR_TARGET_}) # generate the files once, before the extension compiles
+	target_sources(${LIB_NAME} PRIVATE "${_BR_SOURCE_DIRECTORY_}/builtinResourceData.cpp" "${_BR_SOURCE_DIRECTORY_}/CArchive.cpp")
+	target_include_directories(${LIB_NAME} PRIVATE "${_BR_INCLUDE_SEARCH_DIRECTORY_}" "${_BR_HEADER_DIRECTORY_}")
 endif()
