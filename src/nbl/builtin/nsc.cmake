@@ -152,6 +152,12 @@ struct DeviceConfigCaps
 			foreach(_NBL_NSC_INCLUDE_DIRECTORY IN LISTS _NBL_NSC_INCLUDE_DIRECTORIES)
 				list(APPEND REQUIRED_OPTIONS -isystem "${_NBL_NSC_INCLUDE_DIRECTORY}")
 			endforeach()
+			find_package(Boost CONFIG REQUIRED)
+			find_package(SPIRV-Headers CONFIG REQUIRED)
+			list(APPEND REQUIRED_OPTIONS
+				-isystem "${SPIRV-Headers_INCLUDE_DIR}"
+				-isystem "${Boost_INCLUDE_DIRS}"
+			)
 		endif()
 	elseif(NBL_NSC_MODE STREQUAL "PACKAGE")
 		if(NOT NBL_NSC_USE_PACKAGE_BUILTINS)
@@ -163,7 +169,7 @@ struct DeviceConfigCaps
 
 	if(_NBL_NSC_USE_HOST_BUILTINS)
 		find_package(Boost CONFIG REQUIRED)
-		find_package(SPIRV-Headers REQUIRED CONFIG)
+		find_package(SPIRV-Headers CONFIG REQUIRED)
 		list(APPEND REQUIRED_OPTIONS
 			-no-nbl-builtins
 			-isystem "${NBL_ROOT_PATH}/include"
