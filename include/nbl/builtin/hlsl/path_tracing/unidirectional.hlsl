@@ -115,7 +115,7 @@ struct Unidirectional
             // So we need to weigh the Delta lobes as if the MIS weight is always 1, but other areas regularly.
             // Meaning that eval's weight should equal quotient's weight, this way even the diffuse contributions coming from within a specular lobe get a MIS weight near 0 for NEE.
             // This stops a discrepancy in MIS weights and NEE mistakenly trying to add non-delta lobe contributions with a MIS weight > 0 and creating energy from thin air.
-            const scalar_type neeWeight = hlsl::max(neeContrib.weight() - krivanekCoeff, scalar_type(0));
+            const scalar_type neeWeight = neeContrib.weight();
             if (neeWeight > scalar_type(0.0))
             {
                 const sample_type nee_sample = ret.getSample();
@@ -200,7 +200,7 @@ struct Unidirectional
         if (!useEnvmap) return;
 
         measure_type finalContribution = nee.getEnvRadiance(ray);
-        const scalar_type weight = hlsl::max(nee.backwardWeight(scene, nee.getEnvLightId(), ray) - krivanekCoeff, scalar_type(0));
+        const scalar_type weight = nee.backwardWeight(scene, nee.getEnvLightId(), ray);
         if (ray.shouldDoMIS())
           finalContribution *= ray.foundEmissiveMIS(weight * weight);
 
@@ -245,7 +245,6 @@ struct Unidirectional
     scalar_type bxdfWeightThreshold;
     scalar_type lumaContributionThreshold; // OETF smallest perceptible value
     spectral_type spectralTypeToLumaCoeffs;
-    scalar_type krivanekCoeff;
     bool useNEE;
     bool useEnvmap;
 };
