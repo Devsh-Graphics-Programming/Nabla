@@ -528,6 +528,8 @@ get_filename_component(_BOOST_PREPROCESSOR_BR_OUTPUT_DIRECTORY_SOURCE_ "${CMAKE_
 get_filename_component(_BOOST_PREPROCESSOR_BR_OUTPUT_DIRECTORY_HEADER_ "${CMAKE_CURRENT_BINARY_DIR}/include" ABSOLUTE)
 set(BOOST_BUILTIN_RESOURCES_DIRECTORY_PATH "${_BOOST_PREPROCESSOR_BR_BUNDLE_SEARCH_DIRECTORY_}/boost" CACHE INTERNAL "" FORCE)
 
+nbl_install_dir("${Boost_INCLUDE_DIRS}/boost/preprocessor")
+
 if(NBL_EMBED_BUILTIN_RESOURCES)
 	include("${NBL_ROOT_PATH}/src/nbl/builtin/utils.cmake")
 	
@@ -627,6 +629,8 @@ get_filename_component(_SPIRV_BR_BUNDLE_SEARCH_DIRECTORY_ "${SPIRV-Headers_INCLU
 get_filename_component(_SPIRV_BR_OUTPUT_DIRECTORY_SOURCE_ "${CMAKE_CURRENT_BINARY_DIR}/src" ABSOLUTE)
 get_filename_component(_SPIRV_BR_OUTPUT_DIRECTORY_HEADER_ "${CMAKE_CURRENT_BINARY_DIR}/include" ABSOLUTE)
 set(SPIRV_BUILTIN_RESOURCES_DIRECTORY_PATH "${_SPIRV_BR_BUNDLE_SEARCH_DIRECTORY_}/spirv" CACHE INTERNAL "" FORCE)
+
+nbl_install_dir("${SPIRV-Headers_INCLUDE_DIR}")
 
 if(NBL_EMBED_BUILTIN_RESOURCES)
     # SPIRV Header in builtin resources, nbl paths as aliases
@@ -848,8 +852,6 @@ set_target_properties(Nabla PROPERTIES RELWITHDEBINFO_POSTFIX _relwithdebinfo)
 set(INSTALL_INCLUDE_DIRS
 	include
 	include/nbl/config # TMP, to let #include "BuildConfigOptions.h" work
-	${Boost_INCLUDE_DIR}
-	${SPIRV-Headers_INCLUDE_DIR}
 )
 
 # target_include_directories for Nabla with PUBLIC *must not* be called after following
