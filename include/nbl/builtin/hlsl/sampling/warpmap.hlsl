@@ -104,8 +104,8 @@ struct WarpmapSampler
     vector2_type texelCoord = cache.warpedUv * vector2_type(_lastTexel.x, _lastTexel.y);
     float32_t2 lumaMapUv = (texelCoord + float32_t2(0.5, 0.5)) / vector2_type(_lastTexel.x + 1, _lastTexel.y + 1);
     weight_type luma;
-    _lumaMap.get(cache.warpedUv, luma);
-    return (luma * _postWarp.forwardWeight(cache.warpedUv, cache.postWarpCache)) / _lumaMap.getAvgLuma();
+    _lumaMap.get(lumaMapUv, luma);
+    return (luma * _postWarp.forwardWeight(lumaMapUv, cache.postWarpCache)) / _lumaMap.getAvgLuma();
   }
 
   weight_type backwardWeight(codomain_type direction) NBL_CONST_MEMBER_FUNC
