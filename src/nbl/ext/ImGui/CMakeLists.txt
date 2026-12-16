@@ -21,8 +21,14 @@ nbl_create_ext_library_project(
     ""
 )
 
-target_link_libraries(${LIB_NAME} PUBLIC imtestengine imguizmo)
+if(NBL_IMGUI_MINIMAL)
+	target_link_libraries(${LIB_NAME} PUBLIC imgui)
+else()
+	target_link_libraries(${LIB_NAME} PUBLIC imtestengine imguizmo)
+endif()
 
+# installed from src/nbl as the "ImGUI" component of the Nabla package
+set_target_properties(${LIB_NAME} PROPERTIES EXPORT_NAME "ext::ImGUI")
 add_library(Nabla::ext::ImGUI ALIAS ${LIB_NAME})
 
 # this should be standard for all extensions
@@ -45,5 +51,7 @@ if(NBL_EMBED_BUILTIN_RESOURCES)
 	LIST_BUILTIN_RESOURCE(RESOURCES_TO_EMBED "fragment.hlsl")
 
 	ADD_CUSTOM_BUILTIN_RESOURCES(${_BR_TARGET_} RESOURCES_TO_EMBED "${_ARCHIVE_ABSOLUTE_ENTRY_PATH_}" "${_ARCHIVE_ENTRY_KEY_}" "nbl::ext::imgui::builtin" "${_OUTPUT_DIRECTORY_HEADER_}" "${_OUTPUT_DIRECTORY_SOURCE_}")
-	LINK_BUILTIN_RESOURCES_TO_TARGET(${LIB_NAME} ${_BR_TARGET_})
+	# only ImGui.cpp uses the archive, so its objects go straight into the extension's library and there is no second library to install
+	target_sources(${LIB_NAME} PRIVATE $<TARGET_OBJECTS:${_BR_TARGET_}>)
+	target_include_directories(${LIB_NAME} PRIVATE $<TARGET_PROPERTY:${_BR_TARGET_},BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY>)
 endif()

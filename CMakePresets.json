@@ -316,6 +316,8 @@
                 "NBL_COMPILE_WITH_CUDA": "OFF",
                 "NBL_BUILD_OPTIX": "OFF",
                 "NBL_BUILD_MITSUBA_LOADER": "OFF",
+                "NBL_BUILD_EXAMPLES": "OFF",
+                "NBL_IMGUI_MINIMAL": "ON",
                 "NBL_BUILD_RADEON_RAYS": "OFF",
                 "_NBL_COMPILE_WITH_OPEN_EXR_": "ON",
                 "NBL_EXPLICIT_MODULE_LOAD_LOG": "ON",

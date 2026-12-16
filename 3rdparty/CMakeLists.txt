@@ -289,7 +289,6 @@ if(NBL_BUILD_IMGUI)
 		"${NBL_IMGUI_ROOT}/imgui_tables.cpp"
 		"${NBL_IMGUI_ROOT}/imgui_widgets.cpp"
 		"${NBL_IMGUI_ROOT}/imgui.cpp"
-		"${NBL_IMGUI_ROOT}/misc/freetype/imgui_freetype.cpp"
 		"${NBL_IMGUI_ROOT}/imgui.h"
 		"${NBL_IMGUI_ROOT}/misc/cpp/imgui_stdlib.cpp"
 		"${NBL_IMGUI_ROOT}/misc/cpp/imgui_stdlib.h"
@@ -298,12 +297,23 @@ if(NBL_BUILD_IMGUI)
 		"${NBL_IMGUI_ROOT}/imstb_truetype.h"
 	)
 	
-	target_link_libraries(imgui PUBLIC freetype)
-	
 	target_include_directories(imgui PUBLIC 
-		"${NBL_IMGUI_ROOT}"
-		"${NBL_IMGUI_ROOT}/misc/cpp"
-		"${NBL_IMGUI_ROOT}/backends"
+		"$<BUILD_INTERFACE:${NBL_IMGUI_ROOT}>"
+		"$<BUILD_INTERFACE:${NBL_IMGUI_ROOT}/misc/cpp>"
+		"$<BUILD_INTERFACE:${NBL_IMGUI_ROOT}/backends>"
+		"$<INSTALL_INTERFACE:include/imgui>"
+	)
+
+	if(NBL_IMGUI_MINIMAL)
+		# changes the layout of ImGui structs through nabla_imconfig.h, must be PUBLIC so that every consumer compiles with the same config
+		target_compile_definitions(imgui PUBLIC NBL_IMGUI_MINIMAL)
+
+		# part of the ImGUI package component, see src/nbl/CMakeLists.txt
+		nbl_install_file_spec("${NBL_IMGUI_ROOT}/imgui.h;${NBL_IMGUI_ROOT}/imgui_internal.h;${NBL_IMGUI_ROOT}/imconfig.h;${NBL_IMGUI_ROOT}/nabla_imconfig.h;${NBL_IMGUI_ROOT}/imstb_rectpack.h;${NBL_IMGUI_ROOT}/imstb_textedit.h;${NBL_IMGUI_ROOT}/imstb_truetype.h;${NBL_IMGUI_ROOT}/misc/cpp/imgui_stdlib.h" imgui)
+	else()
+	target_sources(imgui PRIVATE "${NBL_IMGUI_ROOT}/misc/freetype/imgui_freetype.cpp")
+	target_link_libraries(imgui PUBLIC freetype)
+	target_include_directories(imgui PUBLIC
 		"${NBL_IMGUI_TEST_SUITE_ROOT}"
 		$<TARGET_PROPERTY:freetype,INCLUDE_DIRECTORIES>
 	)
@@ -372,6 +382,7 @@ if(NBL_BUILD_IMGUI)
 
 	target_include_directories(imguizmo PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/imguizmo>)
 	target_link_libraries(imguizmo PUBLIC imgui)
+	endif() # NBL_IMGUI_MINIMAL
 
 	# note we override imgui config with our own
 	set(NBL_IMGUI_USER_CONFIG_FILEPATH "${NBL_IMGUI_ROOT}/nabla_imconfig.h")
@@ -380,8 +391,9 @@ if(NBL_BUILD_IMGUI)
 		message(FATAL_ERROR "\"${NBL_IMGUI_USER_CONFIG_FILEPATH}\" doesn't exist!")
 	endif()
 	
+	# just the filename, it lies next to imgui.h both in the source tree and in the package
 	target_compile_definitions(imgui PUBLIC
-		IMGUI_USER_CONFIG="${NBL_IMGUI_USER_CONFIG_FILEPATH}"
+		IMGUI_USER_CONFIG="nabla_imconfig.h"
 	)
 endif()
 
@@ -470,7 +482,10 @@ if (NBL_BUILD_MITSUBA_LOADER)
 	list(APPEND NBL_3RDPARTY_TARGETS expat)
 endif()
 if (NBL_BUILD_IMGUI)
-	list(APPEND NBL_3RDPARTY_TARGETS imgui implot imtestsuite imtestengine imguizmo)
+	list(APPEND NBL_3RDPARTY_TARGETS imgui)
+	if (NOT NBL_IMGUI_MINIMAL)
+		list(APPEND NBL_3RDPARTY_TARGETS implot imtestsuite imtestengine imguizmo)
+	endif()
 endif()
 
 foreach(trgt IN LISTS NBL_3RDPARTY_TARGETS)
