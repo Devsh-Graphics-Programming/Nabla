@@ -327,8 +327,6 @@ endif()
 set(PUBLIC_BUILD_INCLUDE_DIRS
 	${NBL_ROOT_PATH}/include
 	${CMAKE_CURRENT_BINARY_DIR}/include
-	${THIRD_PARTY_SOURCE_DIR}				# TODO: should remove when conan migration complete
-	${THIRD_PARTY_SOURCE_DIR}/renderdoc 		# for renderdoc api header
 	${CONFIG_DIRECTORY}						# Nabla config directory
 )
 
@@ -850,6 +848,8 @@ set_target_properties(Nabla PROPERTIES RELWITHDEBINFO_POSTFIX _relwithdebinfo)
 set(INSTALL_INCLUDE_DIRS
 	include
 	include/nbl/config # TMP, to let #include "BuildConfigOptions.h" work
+	${Boost_INCLUDE_DIR}
+	${SPIRV-Headers_INCLUDE_DIR}
 )
 
 # target_include_directories for Nabla with PUBLIC *must not* be called after following
