@@ -180,6 +180,10 @@ option(NBL_FAST_MATH "Enable fast low-precision math" OFF) # the reason OFF is b
 option(NBL_BUILD_EXAMPLES "Enable building examples" ON)
 option(NBL_BUILD_MITSUBA_LOADER "Enable nbl::ext::MitsubaLoader?" ON)
 option(NBL_BUILD_IMGUI "Enable nbl::ext::ImGui?" ON)
+option(NBL_IMGUI_MINIMAL "Build ImGui without the test engine, ImPlot, ImGuizmo and FreeType, required to install nbl::ext::ImGui as the ImGUI component of the Nabla package" OFF)
+if(NBL_IMGUI_MINIMAL AND NBL_BUILD_EXAMPLES)
+	message(FATAL_ERROR "NBL_IMGUI_MINIMAL drops ImGuizmo and the ImGui test engine which examples link, turn NBL_BUILD_EXAMPLES off!")
+endif()
 option(NBL_BUILD_DEBUG_DRAW "Enable Nabla Debug Draw extension?" ON)
 
 option(NBL_BUILD_OPTIX "Enable nbl::ext::OptiX?" OFF)
