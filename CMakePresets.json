@@ -1,8 +1,8 @@
 {
 	"version": 6,
 	"cmakeMinimumRequired": {
-		"major": 3,
-		"minor": 31,
+		"major": 4,
+		"minor": 2,
 		"patch": 0
 	},
 	"configurePresets": [
@@ -29,7 +29,8 @@
 				"NSC_DEBUG_EDIF_SOURCE_BIT": "OFF",
 				"NSC_DEBUG_EDIF_LINE_BIT": "OFF",
 				"NSC_DEBUG_EDIF_TOOL_BIT": "ON",
-				"NSC_DEBUG_EDIF_NON_SEMANTIC_BIT": "OFF"
+				"NSC_DEBUG_EDIF_NON_SEMANTIC_BIT": "OFF",
+				"CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "${sourceDir}/cmake/conan_provider.cmake"
 			}
 		},
 		{
@@ -137,7 +138,8 @@
 				"NBL_CI_MODE": "OFF",
 				"NBL_UPDATE_GIT_SUBMODULE": "OFF",
 				"NBL_RUN_TESTS": "OFF",
-				"NBL_CPACK_CI": "OFF"
+				"NBL_CPACK_CI": "OFF",
+				"CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "${sourceDir}/cmake/conan_provider.cmake"
 			}
 		},
 		{
