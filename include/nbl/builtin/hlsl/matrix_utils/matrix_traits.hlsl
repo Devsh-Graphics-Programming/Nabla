@@ -21,7 +21,6 @@ struct matrix_traits
     NBL_CONSTEXPR_STATIC_INLINE bool IsMatrix = false;
 };
 
-// TODO: when this bug: https://github.com/microsoft/DirectXShaderCompiler/issues/7007 is fixed, uncomment and delete template specializations
 template<typename T, uint32_t N, uint32_t M>
 struct matrix_traits<matrix<T,N,M> >
 {

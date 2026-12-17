@@ -23,7 +23,7 @@ AccelerationStructureKHR accelerationStructureKHR(uint64_t u);
 
 //! Ray Query stuff
 
-//[[vk::ext_capability(spv::CapabilityRayQueryKHR)]] https://github.com/microsoft/DirectXShaderCompiler/issues/6958
+//[[vk::ext_capability(spv::CapabilityRayQueryKHR)]] https://github.com/microsoft/DirectXShaderCompiler/issues/6958 last checked 2026-12-05, still broken on DXC main b43c5651
 using RayQueryKHR = vk::SpirvOpaqueType<spv::OpTypeRayQueryKHR>;
 
 [[vk::ext_capability(spv::CapabilityRayQueryKHR)]]
@@ -196,7 +196,7 @@ void executeCallable(uint32_t sbtIndex, [[vk::ext_reference]] T payload);
 
 //! Ray Tracing Invocation Reorder
 
-// https://github.com/microsoft/DirectXShaderCompiler/issues/6958
+// https://github.com/microsoft/DirectXShaderCompiler/issues/6958 last checked 2026-12-05, still broken on DXC main b43c5651
 //[[vk::ext_capability(spv::CapabilityShaderInvocationReorderEXT)]]
 //[[vk::ext_extension("SPV_EXT_shader_invocation_reorder")]]
 using HitObjectEXT = vk::SpirvOpaqueType<spv::OpTypeHitObjectEXT>;

@@ -79,6 +79,7 @@ struct reduce
     bool participate;
 };
 
+// TODO (2026-12-11): check again after the DXC update
 template<class BinOp, bool Exclusive, uint16_t ItemCount, class device_capabilities>
 struct scan// : reduce<BinOp,ItemCount> https://github.com/microsoft/DirectXShaderCompiler/issues/5966
 {
