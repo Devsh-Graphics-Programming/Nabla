@@ -88,9 +88,9 @@ jobs:
       - run: tar -cf nabla-install.tar build-ct/install && tar -cf nabla-profiling.tar profiling
 
       - uses: actions/upload-artifact@v7
-        with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.deps }}-install", path: nabla-install.tar, compression-level: 0}
+        with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.name }}-install", path: nabla-install.tar, compression-level: 0}
       - uses: actions/upload-artifact@v7
-        with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.deps }}-profiling", path: nabla-profiling.tar}
+        with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.name }}-profiling", path: nabla-profiling.tar}
 
       - uses: actions/cache@v5
         if: runner.os == 'Windows'
@@ -108,7 +108,7 @@ jobs:
         shell: bash
         run: MSYS_NO_PATHCONV=1 rg --files -uu -0 --path-separator=/ -g '*.{c,cc,cpp,cxx,h,hh,hpp,hxx,inc,inl,ipp,tpp,ixx}' -g '!.git/**' -g '!.conan2/**' -g '!examples_tests/media/**' . | tar --null -T - -cf nabla-source.tar
       - uses: actions/upload-artifact@v7
-        with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.deps }}-source", path: nabla-source.tar}
+        with: {name: "nabla-${{ matrix.os }}-${{ matrix.vendor }}-${{ matrix.config.name }}-source", path: nabla-source.tar}
 
       - name: Install NSC runtime bundle
         if: runner.os == 'Windows' && matrix.config.name == 'Release'
