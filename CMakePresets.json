@@ -203,6 +203,22 @@
 			"toolset": "v143"
 		},
 		{
+			"name": "user-configure-static-msvc145",
+			"inherits": "user-configure-static-windows-base",
+			"displayName": "[USER]: Static library target, Visual Studio 18 2026 generator, MSVC v145 toolset",
+			"description": "Configure as static library with Visual Studio 18 2026 generator and MSVC v145 toolset",
+			"generator": "Visual Studio 18 2026",
+			"toolset": "v145"
+		},
+		{
+			"name": "user-configure-dynamic-msvc145",
+			"inherits": "user-configure-dynamic-windows-base",
+			"displayName": "[USER]: Dynamic library target, Visual Studio 18 2026 generator, MSVC v145 toolset",
+			"description": "Configure as dynamic library with Visual Studio 18 2026 generator and MSVC v145 toolset",
+			"generator": "Visual Studio 18 2026",
+			"toolset": "v145"
+		},
+		{
 			"name": "user-configure-static-clangcl",
 			"inherits": "user-configure-static-windows-base",
 			"displayName": "[USER]: Static library target, Visual Studio 17 2022 generator, ClangCL toolset",
@@ -407,6 +423,22 @@
 			"inherits": "build-windows-base",
 			"displayName": "[USER]: Dynamic library target, Visual Studio 17 2022 generator, MSVC v143 toolset",
 			"description": "Build Nabla as dynamic library with Visual Studio 17 2022 generator and MSVC v143 toolset"
+		},
+		{
+			"name": "user-build-static-msvc145",
+			"configurePreset": "user-configure-static-msvc145",
+			"inheritConfigureEnvironment": true,
+			"inherits": "build-windows-base",
+			"displayName": "[USER]: Static library target, Visual Studio 18 2026 generator, MSVC v145 toolset",
+			"description": "Build Nabla as static library with Visual Studio 17 2026 generator and MSVC v145 toolset"
+		},
+		{
+			"name": "user-build-dynamic-msvc145",
+			"configurePreset": "user-configure-dynamic-msvc145",
+			"inheritConfigureEnvironment": true,
+			"inherits": "build-windows-base",
+			"displayName": "[USER]: Dynamic library target, Visual Studio 18 2026 generator, MSVC v145 toolset",
+			"description": "Build Nabla as dynamic library with Visual Studio 18 2026 generator and MSVC v145 toolset"
 		},
 		{
 			"name": "user-build-static-ninja-multi",

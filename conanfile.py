@@ -17,6 +17,8 @@ class NablaConan(ConanFile):
 
     def set_version(self):
         git = Git(self, self.recipe_folder)
+        if git.is_dirty():  # it's probably fine to have uncommitted changes when just working, so no need to set_version 
+            return
         url, commit = git.get_url_and_commit()
         self.version = f"develop-{commit}"
 
