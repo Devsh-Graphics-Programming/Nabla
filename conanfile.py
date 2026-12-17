@@ -6,7 +6,7 @@ from conan.tools.files import copy
 from conan.tools.scm import Git
 
 class NablaConan(ConanFile):
-    name = "Nabla"
+    name = "nabla"
     required_conan_version = ">=2.32"
 
     settings = "os", "arch", "compiler", "build_type"
@@ -102,6 +102,11 @@ class NablaConan(ConanFile):
     def package_info(self):
         self.cpp_info.set_property("cmake_find_mode", "none")
         self.cpp_info.set_property("cmake_file_name", "Nabla")
+        self.cpp_info.filenames["cmake_find_package"] = "Nabla"
+        self.cpp_info.filenames["cmake_find_package_multi"] = "Nabla"
+        self.cpp_info.names["cmake_find_package"] = "Nabla"
+        self.cpp_info.names["cmake_find_package_multi"] = "Nabla"
+
         self.cpp_info.components["Core"].set_property("cmake_target_name", "Nabla::Nabla")
         self.cpp_info.components["NSC"].set_property("cmake_target_name", "Nabla::nsc")
         self.cpp_info.components["ImGui"].set_property("cmake_target_name", "Nabla::ext::ImGUI")
