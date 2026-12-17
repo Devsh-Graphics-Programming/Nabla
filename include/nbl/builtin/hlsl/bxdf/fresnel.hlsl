@@ -682,7 +682,7 @@ struct iridescent_base
 };
 
 
-// workaround due to DXC bug: github.com/microsoft/DirectXShaderCompiler/issues/5966
+// TODO (2026-12-11): DXC #5966 https://github.com/microsoft/DirectXShaderCompiler/issues/5966 no longer seems to hold, look into simplifying this and removing the indirection
 template<typename T, bool SupportsTransmission, typename Colorspace>
 T __iridescent_base__call_const(NBL_CONST_REF_ARG(iridescent_base<T>) _this, const T _iork3, const T etak23, const typename vector_traits<T>::scalar_type clampedCosTheta)
 {

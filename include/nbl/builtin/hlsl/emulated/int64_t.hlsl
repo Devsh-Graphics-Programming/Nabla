@@ -199,7 +199,7 @@ struct left_shift_operator<T NBL_PARTIAL_REQ_BOT(concepts::EmulatedIntegralScala
     NBL_CONSTEXPR_STATIC uint32_t ComponentBitWidth = uint32_t(8 * sizeof(uint32_t));
 
     // Can't do generic templated definition, see:
-    //https://github.com/microsoft/DirectXShaderCompiler/issues/7325
+    //https://github.com/microsoft/DirectXShaderCompiler/issues/7325 last checked 2026-12-05, still broken on DXC main b43c5651
     
     // If `_bits > 63` or `_bits < 0` the result is undefined
     NBL_CONSTEXPR_FUNC type_t operator()(NBL_CONST_REF_ARG(type_t) operand, uint32_t bits)
@@ -225,7 +225,7 @@ struct arithmetic_right_shift_operator<emulated_uint64_t>
     NBL_CONSTEXPR_STATIC uint32_t ComponentBitWidth = uint32_t(8 * sizeof(uint32_t));
 
     // Can't do generic templated definition, see:
-    //https://github.com/microsoft/DirectXShaderCompiler/issues/7325
+    //https://github.com/microsoft/DirectXShaderCompiler/issues/7325 last checked 2026-12-05, still broken on DXC main b43c5651
 
     // If `_bits > 63` the result is undefined
     NBL_CONSTEXPR_FUNC type_t operator()(NBL_CONST_REF_ARG(type_t) operand, uint32_t bits)
@@ -252,7 +252,7 @@ struct arithmetic_right_shift_operator<emulated_int64_t>
     NBL_CONSTEXPR_STATIC uint32_t ComponentBitWidth = uint32_t(8 * sizeof(uint32_t));
 
     // Can't do generic templated definition, see:
-    //https://github.com/microsoft/DirectXShaderCompiler/issues/7325
+    //https://github.com/microsoft/DirectXShaderCompiler/issues/7325 last checked 2026-12-05, still broken on DXC main b43c5651
 
     // If `_bits > 63` or `_bits < 0` the result is undefined
     NBL_CONSTEXPR_FUNC type_t operator()(NBL_CONST_REF_ARG(type_t) operand, uint32_t bits)
