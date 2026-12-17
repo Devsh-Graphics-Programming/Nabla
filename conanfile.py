@@ -3,6 +3,7 @@ import os
 from conan import ConanFile
 from conan.tools.cmake import CMakeToolchain, CMakeConfigDeps, CMake, cmake_layout
 from conan.tools.files import copy
+from conan.tools.scm import Git
 
 class NablaConan(ConanFile):
     name = "Nabla"
@@ -13,6 +14,11 @@ class NablaConan(ConanFile):
     tool_requires = (
         "cmake/[>=4.2]",
     )
+
+    def set_version(self):
+        git = Git(self, self.recipe_folder)
+        url, commit = git.get_url_and_commit()
+        self.version = f"develop-{commit}"
 
     def layout(self):
         cmake_layout(self)
@@ -63,6 +69,14 @@ class NablaConan(ConanFile):
         self.requires("spirv-cross/1.4.363.0", options={"shared": False, "glsl": True, "reflect": True})
         self.requires("dxc/1.9.2609-devsh.3")
 
+    def export(self):
+        git = Git(self, self.recipe_folder)
+        git.coordinates_to_conandata()
+
+    def source(self):
+        git = Git(self)
+        git.checkout_from_conandata_coordinates()
+
     def configure(self):
         # force libtiff to build against libjpeg-turbo instead of standard libjpeg (as a dependency of openexr)
         self.options["libtiff"].jpeg = "libjpeg-turbo"
@@ -81,9 +95,19 @@ class NablaConan(ConanFile):
         cmake.build()
 
     def package(self):
+        copy(self, "LICENSE*", src=self.source_folder, dst=os.path.join(self.package_folder, "licenses"))
         cmake = CMake(self)
         cmake.install()
 
     def package_info(self):
         self.cpp_info.set_property("cmake_find_mode", "none")
-        self.cpp_info.builddirs = ["cmake"]
+        self.cpp_info.set_property("cmake_file_name", "Nabla")
+        self.cpp_info.components["Core"].set_property("cmake_target_name", "Nabla::Nabla")
+        self.cpp_info.components["NSC"].set_property("cmake_target_name", "Nabla::nsc")
+        self.cpp_info.components["ImGui"].set_property("cmake_target_name", "Nabla::ext::ImGUI")
+        self.cpp_info.components["Cameras"].set_property("cmake_target_name", "Nabla::ext::Cameras")
+
+        self.cpp_info.includedirs = ['include']
+        self.cpp_info.libdirs = ['lib']
+        self.cpp_info.bindirs = ['exe', 'runtime']
+        self.cpp_info.builddirs = ['cmake']
