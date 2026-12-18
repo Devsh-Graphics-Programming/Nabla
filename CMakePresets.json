@@ -1,8 +1,8 @@
 {
 	"version": 6,
 	"cmakeMinimumRequired": {
-		"major": 3,
-		"minor": 31,
+		"major": 4,
+		"minor": 2,
 		"patch": 0
 	},
 	"configurePresets": [
@@ -11,7 +11,7 @@
 			"hidden": true,
 			"cacheVariables": {
 				"CMAKE_SUPPRESS_REGENERATION": "ON",
-				"NBL_EMBED_BUILTIN_RESOURCES": "ON",
+				"NBL_EMBED_BUILTIN_RESOURCES": "OFF",
 				"NBL_NSC_MODE": "SOURCE",
 				"NBL_UPDATE_GIT_SUBMODULE": "OFF",
 				"NBL_COMPILE_WITH_CUDA": "ON",
@@ -29,7 +29,8 @@
 				"NSC_DEBUG_EDIF_SOURCE_BIT": "OFF",
 				"NSC_DEBUG_EDIF_LINE_BIT": "OFF",
 				"NSC_DEBUG_EDIF_TOOL_BIT": "ON",
-				"NSC_DEBUG_EDIF_NON_SEMANTIC_BIT": "OFF"
+				"NSC_DEBUG_EDIF_NON_SEMANTIC_BIT": "OFF",
+				"CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "${sourceDir}/cmake/conan_provider.cmake"
 			}
 		},
 		{
@@ -101,8 +102,8 @@
 			"inherits": "ci-configure-static-windows-base",
 			"generator": "Ninja Multi-Config",
 			"cacheVariables": {
-				"CMAKE_TOOLCHAIN_FILE": "${sourceDir}/docker/msvc-winsdk/cmake/winsdk-msvc-toolchain.cmake",
-				"NBL_ENABLE_DOCKER_INTEGRATION": "ON"
+				"CONAN_HOST_PROFILE": "windows-msvc195-ninja-mt",
+				"CONAN_BUILD_PROFILE": "windows-msvc195-ninja-mt"
 			}
 		},
 		{
@@ -110,8 +111,8 @@
 			"inherits": "ci-configure-dynamic-windows-base",
 			"generator": "Ninja Multi-Config",
 			"cacheVariables": {
-				"CMAKE_TOOLCHAIN_FILE": "${sourceDir}/docker/msvc-winsdk/cmake/winsdk-msvc-toolchain.cmake",
-				"NBL_ENABLE_DOCKER_INTEGRATION": "ON"
+				"CONAN_HOST_PROFILE": "windows-msvc195-ninja-md",
+				"CONAN_BUILD_PROFILE": "windows-msvc195-ninja-md"
 			}
 		},
 		{
@@ -137,7 +138,8 @@
 				"NBL_CI_MODE": "OFF",
 				"NBL_UPDATE_GIT_SUBMODULE": "OFF",
 				"NBL_RUN_TESTS": "OFF",
-				"NBL_CPACK_CI": "OFF"
+				"NBL_CPACK_CI": "OFF",
+				"CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "${sourceDir}/cmake/conan_provider.cmake"
 			}
 		},
 		{
@@ -199,6 +201,22 @@
 			"description": "Configure as dynamic library with Visual Studio 17 2022 generator and MSVC v143 toolset",
 			"generator": "Visual Studio 17 2022",
 			"toolset": "v143"
+		},
+		{
+			"name": "user-configure-static-msvc145",
+			"inherits": "user-configure-static-windows-base",
+			"displayName": "[USER]: Static library target, Visual Studio 18 2026 generator, MSVC v145 toolset",
+			"description": "Configure as static library with Visual Studio 18 2026 generator and MSVC v145 toolset",
+			"generator": "Visual Studio 18 2026",
+			"toolset": "v145"
+		},
+		{
+			"name": "user-configure-dynamic-msvc145",
+			"inherits": "user-configure-dynamic-windows-base",
+			"displayName": "[USER]: Dynamic library target, Visual Studio 18 2026 generator, MSVC v145 toolset",
+			"description": "Configure as dynamic library with Visual Studio 18 2026 generator and MSVC v145 toolset",
+			"generator": "Visual Studio 18 2026",
+			"toolset": "v145"
 		},
 		{
 			"name": "user-configure-static-clangcl",
@@ -405,6 +423,22 @@
 			"inherits": "build-windows-base",
 			"displayName": "[USER]: Dynamic library target, Visual Studio 17 2022 generator, MSVC v143 toolset",
 			"description": "Build Nabla as dynamic library with Visual Studio 17 2022 generator and MSVC v143 toolset"
+		},
+		{
+			"name": "user-build-static-msvc145",
+			"configurePreset": "user-configure-static-msvc145",
+			"inheritConfigureEnvironment": true,
+			"inherits": "build-windows-base",
+			"displayName": "[USER]: Static library target, Visual Studio 18 2026 generator, MSVC v145 toolset",
+			"description": "Build Nabla as static library with Visual Studio 17 2026 generator and MSVC v145 toolset"
+		},
+		{
+			"name": "user-build-dynamic-msvc145",
+			"configurePreset": "user-configure-dynamic-msvc145",
+			"inheritConfigureEnvironment": true,
+			"inherits": "build-windows-base",
+			"displayName": "[USER]: Dynamic library target, Visual Studio 18 2026 generator, MSVC v145 toolset",
+			"description": "Build Nabla as dynamic library with Visual Studio 18 2026 generator and MSVC v145 toolset"
 		},
 		{
 			"name": "user-build-static-ninja-multi",
