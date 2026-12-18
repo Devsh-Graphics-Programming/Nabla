@@ -15,6 +15,14 @@ class NablaConan(ConanFile):
         "cmake/[>=4.2]",
     )
 
+    options = {
+        "nsc_mode": ["package", "source"]
+    }
+
+    default_options = {
+        "nsc_mode": "package"
+    }
+
     def set_version(self):
         git = Git(self, self.recipe_folder)
         if git.is_dirty():  # it's probably fine to have uncommitted changes when just working, so no need to set_version 
@@ -88,6 +96,10 @@ class NablaConan(ConanFile):
     def generate(self):
         tc = CMakeToolchain(self)
         tc.user_presets_path = False
+        if self.options.nsc_mode == "package":
+            tc.variables["NBL_NSC_MODE"] = "PACKAGE"
+        else:
+            tc.variables["NBL_NSC_MODE"] = "SOURCE"
         tc.generate()
 
         deps = CMakeConfigDeps(self)
