@@ -79,6 +79,7 @@ class NablaConan(ConanFile):
     def source(self):
         git = Git(self)
         git.checkout_from_conandata_coordinates()
+        git.run("submodule update --init")
 
     def configure(self):
         # force libtiff to build against libjpeg-turbo instead of standard libjpeg (as a dependency of openexr)
