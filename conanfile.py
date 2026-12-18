@@ -20,7 +20,8 @@ class NablaConan(ConanFile):
         if git.is_dirty():  # it's probably fine to have uncommitted changes when just working, so no need to set_version 
             return
         url, commit = git.get_url_and_commit()
-        self.version = f"develop-{commit}"
+        branch = git.run("rev-parse --abbrev-ref HEAD")
+        self.version = f"develop-{branch}"
 
     def layout(self):
         cmake_layout(self)
