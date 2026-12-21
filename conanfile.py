@@ -127,7 +127,7 @@ class NablaConan(ConanFile):
         self.cpp_info.components["ImGui"].set_property("cmake_target_name", "Nabla::ext::ImGUI")
         self.cpp_info.components["Cameras"].set_property("cmake_target_name", "Nabla::ext::Cameras")
 
-        self.cpp_info.includedirs = ['include']
-        self.cpp_info.libdirs = ['lib']
-        self.cpp_info.bindirs = ['exe', 'runtime']
-        self.cpp_info.builddirs = ['cmake']
+        self.cpp_info.includedirs = ["include"]
+        self.cpp_info.libdirs = ["lib"]
+        self.cpp_info.bindirs = ["exe", "runtime"]
+        self.cpp_info.builddirs = ["cmake"]
