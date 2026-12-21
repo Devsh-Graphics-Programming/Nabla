@@ -30,6 +30,7 @@ if(NBL_DXC_FORCE_RELEASE)
 endif()
 
 set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL ON)
+option(NBL_COMPILER_DYNAMIC_RUNTIME "" ON)
 
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
 if(NBL_ENABLE_DEBUG_3RDPARTY)
@@ -84,7 +85,6 @@ endif()
 # TODO: TO BE KILLED, keep both in one tree
 option(NBL_STATIC_BUILD "" OFF) # ON for static builds, OFF for shared
 
-option(NBL_COMPILER_DYNAMIC_RUNTIME "" ON)
 option(NBL_SANITIZE_ADDRESS OFF)
 option(NBL_DEBUG_RTC_ENABLED "Enable Runtime Checks for Debug builds" OFF)
 set(CMAKE_MSVC_RUNTIME_CHECKS "")
