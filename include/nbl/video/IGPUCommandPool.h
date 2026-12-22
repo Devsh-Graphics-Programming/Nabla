@@ -340,7 +340,8 @@ class IGPUCommandPool : public IBackendObject
                 };
                 static SConstructionParams calc_size(const uint32_t memoryLeft, const uint32_t thisSize, const uint32_t resourceCount)
                 {
-                    SConstructionParams retval = {.size=std::min<uint32_t>(thisSize+resourceCount*sizeof(CTrackedIterator::value_t),memoryLeft)};
+                    // never below the command itself: a segment tail smaller than it must fail the alloc and roll to a new segment, not underflow `resources`
+                    SConstructionParams retval = {.size=std::max<uint32_t>(std::min<uint32_t>(thisSize+resourceCount*sizeof(CTrackedIterator::value_t),memoryLeft),thisSize)};
                     retval.resources = (retval.size-thisSize)/sizeof(CTrackedIterator::value_t);
                     return retval;
                 }

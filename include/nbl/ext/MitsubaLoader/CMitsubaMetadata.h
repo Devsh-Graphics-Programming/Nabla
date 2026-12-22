@@ -51,6 +51,8 @@ class CMitsubaMetadata : public asset::IAssetMetadata
 				core::vector<CElementSensor> m_sensors;
 		} m_global;
 
+		core::vector<hlsl::float32_t3> m_instanceEmitterRadiance;
+
 		inline CMitsubaMetadata() :	IAssetMetadata(), m_metaPolygonGeometryStorage() {}
 
 		constexpr static inline const char* LoaderName = "ext::MitsubaLoader::CMitsubaLoader";
