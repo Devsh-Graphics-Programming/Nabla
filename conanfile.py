@@ -115,6 +115,10 @@ class NablaConan(ConanFile):
         cmake = CMake(self)
         cmake.install()
 
+        # try packaging cmake files ourselves
+        copy(self, "*", src=os.path.join(self.source_folder, "cmake", "adjust"), dst=os.path.join(self.package_folder, "cmake_modules", "adjust"))
+        copy(self, "*.cmake", src=os.path.join(self.source_folder, "src", "nbl", "builtin"), dst=os.path.join(self.package_folder, "cmake_modules", "builtin"))
+
     def package_info(self):
         self.cpp_info.set_property("cmake_file_name", "Nabla")
         self.cpp_info.filenames["cmake_find_package"] = "Nabla"
@@ -130,4 +134,4 @@ class NablaConan(ConanFile):
         self.cpp_info.includedirs = ["include"]
         self.cpp_info.libdirs = ["lib"]
         self.cpp_info.bindirs = ["exe", "runtime"]
-        self.cpp_info.builddirs = ["cmake"]
+        self.cpp_info.builddirs = ["cmake_modules"]
