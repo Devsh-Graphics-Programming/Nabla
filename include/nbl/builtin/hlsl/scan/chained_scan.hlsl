@@ -5,6 +5,7 @@
 #include "nbl/builtin/hlsl/workgroup2/arithmetic.hlsl"
 
 groupshared bool sIsLocked;
+groupshared uint16_t sCurrGroupIdx;
 
 namespace nbl
 {
@@ -88,16 +89,18 @@ struct Scan
         const uint16_t invocIx = workgroup::SubgroupContiguousIndex();
         if (invocIx == 0u)
         {
+            // Vulkan doesn't promise that workgroups start in ID order, or that a lower-numbered workgroup ever makes progress while a higher one spins.
+            // That's why we get our id (ticket) with an atomic counter on first thread of the workgroup. 
+            // We have fallbacks for these scenarios, so this is mostly for avoiding the fallback paths when we can, and it's also good practice'.
             // const uint32_t id = workgroupCounter.atomicAdd(0u, 1u);
-            const uint32_t id = spirv::atomicIAdd<uint32_t>(workgroupCounter.ptr.template deref().__get_spv_ptr(), spv::ScopeDevice, spv::MemorySemanticsAcquireReleaseMask | spv::MemorySemanticsUniformMemoryMask, 1u);
-            scratchAccessor.template set<uint32_t, uint32_t>(0u, id);
+            const uint32_t id = spirv::atomicIAdd<uint32_t>(workgroupCounter.ptr.template deref().__get_spv_ptr(), spv::ScopeDevice, spv::MemorySemanticsMaskNone, 1u);
+            sCurrGroupIdx = _static_cast<uint16_t>(id);
             sIsLocked = true;
         }
         // scratchAccessor.workgroupExecutionAndMemoryBarrier();
-        spirv::controlBarrier(spv::ScopeWorkgroup, spv::ScopeWorkgroup, spv::MemorySemanticsReleaseMask | spv::MemorySemanticsWorkgroupMemoryMask);
+        spirv::controlBarrier(spv::ScopeWorkgroup, spv::ScopeWorkgroup, spv::MemorySemanticsAcquireReleaseMask | spv::MemorySemanticsWorkgroupMemoryMask);
 
-        uint16_t workgroupId;
-        scratchAccessor.template get<uint32_t, uint32_t>(0u, workgroupId);
+        uint16_t workgroupId = sCurrGroupIdx;
 
         binop_t binop;
         using wg_data_proxy_t = WorkgroupDataProxy<Config::WorkgroupSizeLog2,Config::VirtualWorkgroupSize,Config::ItemsPerInvocation_0>;
@@ -118,7 +121,7 @@ struct Scan
             else
                 workgroup2::inclusive_scan<Config,BinOp,device_capabilities>::template __call<wg_data_proxy_t, ScratchAccessor>(wgDataAccessor, scratchAccessor);
             // scratchAccessor.workgroupExecutionAndMemoryBarrier();
-            spirv::controlBarrier(spv::ScopeWorkgroup, spv::ScopeWorkgroup, spv::MemorySemanticsReleaseMask | spv::MemorySemanticsWorkgroupMemoryMask);
+            spirv::controlBarrier(spv::ScopeWorkgroup, spv::ScopeWorkgroup, spv::MemorySemanticsAcquireReleaseMask | spv::MemorySemanticsWorkgroupMemoryMask);
 
             if (invocIx == lastInvocIx)
             {
@@ -128,7 +131,7 @@ struct Scan
                 scratchAccessor.template set<scalar_t, uint32_t>(0u, currGroupReduction);
             }
             // scratchAccessor.workgroupExecutionAndMemoryBarrier();
-            spirv::controlBarrier(spv::ScopeWorkgroup, spv::ScopeWorkgroup, spv::MemorySemanticsReleaseMask | spv::MemorySemanticsWorkgroupMemoryMask);
+            spirv::controlBarrier(spv::ScopeWorkgroup, spv::ScopeWorkgroup, spv::MemorySemanticsAcquireReleaseMask | spv::MemorySemanticsWorkgroupMemoryMask);
 
             scratchAccessor.template get<scalar_t, uint32_t>(0u, currGroupReduction);
         }
@@ -183,10 +186,10 @@ struct Scan
 
                     // broadcast id and prepare to do reduction ourselves
                     if (spinCount == MaxSpinCount)
-                        scratchAccessor.template set<scalar_t, uint32_t>(0u, lookbackIx);
+                        sCurrGroupIdx = lookbackIx;
                 }
                 // scratchAccessor.workgroupExecutionAndMemoryBarrier();
-                spirv::controlBarrier(spv::ScopeWorkgroup, spv::ScopeWorkgroup, spv::MemorySemanticsReleaseMask | spv::MemorySemanticsWorkgroupMemoryMask);
+                spirv::controlBarrier(spv::ScopeWorkgroup, spv::ScopeWorkgroup, spv::MemorySemanticsAcquireReleaseMask | spv::MemorySemanticsWorkgroupMemoryMask);
 
                 locked = sIsLocked;
                 // Fallback path: we spun to MaxSpinCount, but no previous workgroup had their global reduction ready (Flag_Inclusive).
@@ -194,8 +197,7 @@ struct Scan
                 if (locked)
                 {
                     // do reduction for lookbackIx workgroup
-                    uint16_t fallbackGroupId;
-                    scratchAccessor.template get<scalar_t, uint32_t>(0u, fallbackGroupId);
+                    uint16_t fallbackGroupId = sCurrGroupIdx;
 
                     wg_data_proxy_t fallbackDataAccessor = wg_data_proxy_t::create(dataAccessor.getInputBufAddr(), dataAccessor.getOutputBufAddr(), fallbackGroupId);
                     fallbackDataAccessor.preload();
@@ -222,14 +224,14 @@ struct Scan
                             lookbackIx--;
                     }
                     // scratchAccessor.workgroupExecutionAndMemoryBarrier();
-                    spirv::controlBarrier(spv::ScopeWorkgroup, spv::ScopeWorkgroup, spv::MemorySemanticsReleaseMask | spv::MemorySemanticsWorkgroupMemoryMask);
+                    spirv::controlBarrier(spv::ScopeWorkgroup, spv::ScopeWorkgroup, spv::MemorySemanticsAcquireReleaseMask | spv::MemorySemanticsWorkgroupMemoryMask);
 
                     locked = sIsLocked;
                 }
             }
         }
         // scratchAccessor.workgroupExecutionAndMemoryBarrier();
-        spirv::controlBarrier(spv::ScopeWorkgroup, spv::ScopeWorkgroup, spv::MemorySemanticsAcquireMask | spv::MemorySemanticsWorkgroupMemoryMask);
+        spirv::controlBarrier(spv::ScopeWorkgroup, spv::ScopeWorkgroup, spv::MemorySemanticsAcquireReleaseMask | spv::MemorySemanticsWorkgroupMemoryMask);
 
         dataAccessor.initAtWorkgroupID(workgroupId);
 
