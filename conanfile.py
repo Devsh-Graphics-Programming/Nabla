@@ -120,6 +120,7 @@ class NablaConan(ConanFile):
     def package_info(self):
         # we already have our own NablaConfig.cmake, so set find_mode to none
         self.cpp_info.set_property("cmake_find_mode", "none")
+        self.cpp_info.set_property("cmake_file_name", "Nabla")
 
         self.cpp_info.includedirs = ["include"]
         self.cpp_info.libdirs = ["lib"]
