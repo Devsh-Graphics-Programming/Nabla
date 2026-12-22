@@ -6,6 +6,7 @@
 
 #ifdef __HLSL_VERSION 
 // TODO: DXC doesn't get this, we need our own
+// TODO (2026-12-11): check again after the DXC update
 #define static_assert(...) _Static_assert(__VA_ARGS__)
 
 // TODO: switch between enabled and disabled depending on Nabla build config

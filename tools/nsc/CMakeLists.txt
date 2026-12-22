@@ -18,7 +18,19 @@ if(NBL_NSC_USE_PACKAGE_BUILTINS AND NOT NBL_NSC_MODE STREQUAL "PACKAGE")
 	message(FATAL_ERROR "NBL_NSC_USE_PACKAGE_BUILTINS=ON requires NBL_NSC_MODE=PACKAGE.")
 endif()
 
-if(NBL_ENABLE_CONFIG_INSTALL)
+if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD)
+	install(FILES
+		"${NBL_ROOT_PATH}/src/nbl/builtin/nsc.cmake"
+		"${NBL_ROOT_PATH}/src/nbl/builtin/utils.cmake"
+		"${NBL_ROOT_PATH}/src/nbl/builtin/builtinHeaderGen.py"
+		"${NBL_ROOT_PATH}/src/nbl/builtin/builtinDataGen.py"
+		DESTINATION cmake/builtin
+		COMPONENT NSCConfig
+	)
+	install(FILES "${NBL_ROOT_PATH}/cmake/NablaNSCHelpers.cmake"
+		DESTINATION cmake
+		COMPONENT NSCConfig
+	)
 	configure_file(
 		"${NBL_ROOT_PATH}/cmake/NablaNSCHelpers.cmake"
 		"${NBL_ROOT_PATH_BINARY}/NablaNSCHelpers.cmake"
@@ -99,24 +111,11 @@ function(nbl_nsc_register_source_package_exports EXECUTABLE_TARGET)
 		return()
 	endif()
 
-	set(_nbl_nsc_config_files)
-	if(EXISTS "${NBL_ROOT_PATH_BINARY}/NablaNSCHelpers.cmake")
-		list(APPEND _nbl_nsc_config_files "${NBL_ROOT_PATH_BINARY}/NablaNSCHelpers.cmake")
-	endif()
-
 	install(EXPORT NablaNSCExportTargets
 		NAMESPACE Nabla::
 		DESTINATION cmake
 		COMPONENT NSCConfig
 	)
-
-	if(_nbl_nsc_config_files)
-		install(FILES
-			${_nbl_nsc_config_files}
-			DESTINATION cmake
-			COMPONENT NSCConfig
-		)
-	endif()
 endfunction()
 
 if(NBL_NSC_MODE STREQUAL "PACKAGE")
@@ -213,6 +212,21 @@ if(NBL_NSC_MODE STREQUAL "PACKAGE")
 		PROJECT_LABEL "nsc (package)"
 	)
 
+	if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD)
+		install(DIRECTORY "${_nbl_nsc_package_root}/"
+			DESTINATION toolchains/nsc
+			USE_SOURCE_PERMISSIONS
+			COMPONENT NSCExecutables
+		)
+		file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/NablaNSCExportTargets.cmake"
+			"include(\"\${CMAKE_CURRENT_LIST_DIR}/../toolchains/nsc/cmake/NablaNSCExportTargets.cmake\")\n"
+		)
+		install(FILES "${CMAKE_CURRENT_BINARY_DIR}/NablaNSCExportTargets.cmake"
+			DESTINATION cmake
+			COMPONENT NSCConfig
+		)
+	endif()
+
 	return()
 endif()
 
@@ -225,8 +239,10 @@ unset(NBL_EXECUTABLE_INSTALL_EXPORT_SET)
 add_executable(Nabla::nsc ALIAS ${EXECUTABLE_NAME})
 nbl_nsc_register_source_package_exports(${EXECUTABLE_NAME})
 
+set_property(TARGET ${EXECUTABLE_NAME} APPEND PROPERTY EXPORT_PROPERTIES NBL_NSC_EMBED_BUILTIN_RESOURCES)
 set_target_properties(${EXECUTABLE_NAME} PROPERTIES
-	INTERFACE_INCLUDE_DIRECTORIES ""
+	NBL_NSC_EMBED_BUILTIN_RESOURCES "${NBL_EMBED_BUILTIN_RESOURCES}"
+	INTERFACE_INCLUDE_DIRECTORIES "$<INSTALL_INTERFACE:include>"
 	INTERFACE_LINK_LIBRARIES ""
 	INTERFACE_SOURCES ""
 )

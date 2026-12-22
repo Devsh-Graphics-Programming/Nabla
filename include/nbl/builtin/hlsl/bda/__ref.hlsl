@@ -39,9 +39,7 @@ struct __base_ref
     
     spirv::bda_pointer_t<T> __get_spv_ptr()
     {
-        // BUG: https://github.com/microsoft/DirectXShaderCompiler/issues/7184
-        // if I don't launder the pointer through this I get "IsNonPtrAccessChain(ptrInst->opcode())" 
-        return spirv::copyObject<spirv::bda_pointer_t<T> >(ptr.value);
+        return ptr.value;
     }
 
     T load()

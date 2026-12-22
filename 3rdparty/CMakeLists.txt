@@ -513,6 +513,7 @@ nbl_install_dir(imath/src/Imath)
 nbl_install_file(blake/c/blake3.h)
 
 nbl_install_dir(boost/superproject/libs/preprocessor/include/boost)
+nbl_install_dir("${DXC_SPIRV_HEADERS_DIR}/include/spirv")
 
 nbl_install_file_spec(renderdoc/renderdoc_app.h renderdoc)
 

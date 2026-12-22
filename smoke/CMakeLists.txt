@@ -23,8 +23,36 @@ include(${CMAKE_CURRENT_LIST_DIR}/NablaSmokeTests.cmake)
 # default hint for our CI, normally it needs to be path to package's directory where all autogen config .cmake scripts are
 set(PACKAGE_CONFIG_SEARCH_PATHS ${CMAKE_CURRENT_LIST_DIR}/build-ct/install/cmake ${PACKAGE_CONFIG_SEARCH_PATH_HINTS})
 set(NABLA_FIND_PACKAGE_VERBOSE ON)
-find_package(Nabla REQUIRED CONFIG 
+find_package(Nabla REQUIRED CONFIG COMPONENTS Core NSC
     PATHS ${PACKAGE_CONFIG_SEARCH_PATHS}
+)
+
+
+add_executable(nsc_smoke nsc.cpp)
+target_link_libraries(nsc_smoke PRIVATE Nabla::Nabla)
+
+NBL_CREATE_NSC_COMPILE_RULES(
+    TARGET smoke_shaders
+    LINK_TO nsc_smoke
+    BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders"
+    MOUNT_POINT_DEFINE NBL_SMOKE_SHADER_MOUNT_POINT
+    OUTPUT_VAR smoke_shader_keys
+    INCLUDE nsc_keys.hpp
+    NAMESPACE nbl::smoke::builtin
+    INPUTS [=[
+        [{
+            "INPUT": "nsc.hlsl",
+            "KEY": "nsc.hlsl",
+            "COMPILE_OPTIONS": ["-E", "main", "-T", "cs_6_7"]
+        }]
+    ]=]
+)
+NBL_CREATE_RESOURCE_ARCHIVE(
+    TARGET smoke_shader_archive
+    LINK_TO nsc_smoke
+    BIND "${CMAKE_CURRENT_BINARY_DIR}/shaders"
+    NAMESPACE nbl::smoke::builtin
+    BUILTINS ${smoke_shader_keys}
 )
 
 add_executable(smoke main.cpp pch.hpp cdb.ps1)
@@ -60,6 +88,7 @@ endif()
 
 set(CMAKE_CTEST_ARGUMENTS --verbose)
 enable_testing()
+add_test(NAME NBL_INSTALL_NSC_COMPILE_ARCHIVE COMMAND nsc_smoke)
 
 set(NBL_SMOKE_TEST_ENVIRONMENT 
     NBL_EXPLICIT_MODULE_LOAD_LOG=1 
@@ -79,7 +108,7 @@ nabla_smoke_add_install_load_api_test(
 if(NBL_SMOKE_INSTALL_SELFTEST)
     include(GNUInstallDirs)
 
-    install(TARGETS smoke
+    install(TARGETS smoke nsc_smoke
         RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
     )
     install(FILES "${CMAKE_CURRENT_LIST_DIR}/cdb.ps1"
