@@ -115,23 +115,13 @@ class NablaConan(ConanFile):
         cmake = CMake(self)
         cmake.install()
 
-        # try packaging cmake files ourselves
-        copy(self, "*", src=os.path.join(self.source_folder, "cmake", "adjust"), dst=os.path.join(self.package_folder, "cmake_modules", "adjust"))
-        copy(self, "*.cmake", src=os.path.join(self.source_folder, "src", "nbl", "builtin"), dst=os.path.join(self.package_folder, "cmake_modules", "builtin"))
+        copy(self, "*", src=os.path.join(self.source_folder, "cmake", "adjust"), dst=os.path.join(self.package_folder, "cmake", "adjust"))
 
     def package_info(self):
-        self.cpp_info.set_property("cmake_file_name", "Nabla")
-        self.cpp_info.filenames["cmake_find_package"] = "Nabla"
-        self.cpp_info.filenames["cmake_find_package_multi"] = "Nabla"
-        self.cpp_info.names["cmake_find_package"] = "Nabla"
-        self.cpp_info.names["cmake_find_package_multi"] = "Nabla"
-
-        self.cpp_info.components["Core"].set_property("cmake_target_name", "Nabla::Nabla")
-        self.cpp_info.components["NSC"].set_property("cmake_target_name", "Nabla::nsc")
-        self.cpp_info.components["ImGui"].set_property("cmake_target_name", "Nabla::ext::ImGUI")
-        self.cpp_info.components["Cameras"].set_property("cmake_target_name", "Nabla::ext::Cameras")
+        # we already have our own NablaConfig.cmake, so set find_mode to none
+        self.cpp_info.set_property("cmake_find_mode", "none")
 
         self.cpp_info.includedirs = ["include"]
         self.cpp_info.libdirs = ["lib"]
         self.cpp_info.bindirs = ["exe", "runtime"]
-        self.cpp_info.builddirs = ["cmake_modules"]
+        self.cpp_info.builddirs = ["cmake"]
