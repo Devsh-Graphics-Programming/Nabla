@@ -1,7 +1,8 @@
 #ifndef _NBL_VIDEO_C_VULKAN_COMMON_H_INCLUDED_
 #define _NBL_VIDEO_C_VULKAN_COMMON_H_INCLUDED_
 
-#include <volk.h>
+#define VK_NO_PROTOTYPES
+#include <vulkan/vulkan.h>
 
 namespace nbl::video
 {

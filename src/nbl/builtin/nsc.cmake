@@ -162,11 +162,13 @@ struct DeviceConfigCaps
 	endif()
 
 	if(_NBL_NSC_USE_HOST_BUILTINS)
+		find_package(Boost CONFIG REQUIRED)
+		find_package(SPIRV-Headers CONFIG REQUIRED)
 		list(APPEND REQUIRED_OPTIONS
 			-no-nbl-builtins
 			-isystem "${NBL_ROOT_PATH}/include"
-			-isystem "${NBL_ROOT_PATH}/3rdparty/dxc/dxc/external/SPIRV-Headers/include"
-			-isystem "${NBL_ROOT_PATH}/3rdparty/boost/superproject/libs/preprocessor/include"
+			-isystem "${SPIRV-Headers_INCLUDE_DIR}"
+			-isystem "${Boost_INCLUDE_DIRS}"
 			-isystem "${NBL_ROOT_PATH_BINARY}/src/nbl/device/include"
 		)
 	endif()
@@ -206,7 +208,7 @@ struct DeviceConfigCaps
 	endif()
 
 	if(IMPL_LINK_TO)
-		target_link_libraries(${IMPL_LINK_TO} PUBLIC ${IMPL_TARGET})
+		target_link_libraries(${IMPL_LINK_TO} PUBLIC "$<BUILD_INTERFACE:${IMPL_TARGET}>")
 	endif()
 
 	if(IS_ABSOLUTE "${IMPL_INCLUDE}")

@@ -19,6 +19,9 @@ nbl_create_ext_library_project(
     ""
 )
 
+find_package(renderdoc REQUIRED CONFIG)
+target_link_libraries(${LIB_NAME} PRIVATE renderdoc::renderdoc_app)
+
 get_filename_component(_ARCHIVE_ABSOLUTE_ENTRY_PATH_ "${NBL_EXT_INTERNAL_INCLUDE_DIR}" ABSOLUTE)
 
 set(NBL_DEBUG_DRAW_HLSL_MOUNT_POINT "${_ARCHIVE_ABSOLUTE_ENTRY_PATH_}/nbl/ext/DebugDraw/builtin/hlsl")

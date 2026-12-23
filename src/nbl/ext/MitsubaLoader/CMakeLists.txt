@@ -44,11 +44,6 @@ set(NBL_EXT_MITSUBA_LOADER_SRC
 #	CMitsubaMaterialCompilerFrontend.cpp
 )
 
-set(NBL_EXT_MITSUBA_LOADER_EXTERNAL_INCLUDE
-	"${NBL_ROOT_PATH}/3rdparty"
-	"${NBL_ROOT_PATH}/3rdparty/libexpat"
-)
-
 nbl_create_ext_library_project(
 	MITSUBA_LOADER
 	"${NBL_EXT_MITSUBA_LOADER_H}"
@@ -58,7 +53,14 @@ nbl_create_ext_library_project(
     ""
 )
 
+set_target_properties(${LIB_NAME} PROPERTIES EXPORT_NAME ext::MitsubaLoader)
+add_library(Nabla::ext::MitsubaLoader ALIAS ${LIB_NAME})
+
 add_compile_definitions(XML_STATIC)
 
 add_dependencies(NblExtMITSUBA_LOADER ${MITSUBA_LOADER_DEPENDENTS})
 target_link_libraries(NblExtMITSUBA_LOADER INTERFACE ${MITSUBA_LOADER_DEPENDENT_LIBS})
+
+find_package(expat CONFIG REQUIRED)
+find_package(ZLIB CONFIG REQUIRED)
+target_link_libraries(NblExtMITSUBA_LOADER PRIVATE expat::expat ZLIB::ZLIB)
