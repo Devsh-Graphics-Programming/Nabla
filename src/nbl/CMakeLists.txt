@@ -562,10 +562,6 @@ target_link_libraries(Nabla PRIVATE shaderc::shaderc)
 find_package(SPIRV-Tools CONFIG REQUIRED)
 target_link_libraries(Nabla PRIVATE spirv-tools::spirv-tools)
 
-# spirv headers
-find_package(SPIRV-Headers CONFIG REQUIRED)
-target_link_libraries(Nabla PRIVATE SPIRV-Headers::SPIRV-Headers)
-
 # spirv cross
 find_package(spirv-cross CONFIG REQUIRED)
 target_link_libraries(Nabla PRIVATE spirv-cross-core spirv-cross-glsl spirv-cross-reflect)
@@ -625,6 +621,7 @@ endif()
 
 # spirv-headers
 find_package(SPIRV-Headers REQUIRED CONFIG)
+target_link_libraries(Nabla PRIVATE SPIRV-Headers::SPIRV-Headers)
 get_filename_component(_SPIRV_BR_BUNDLE_SEARCH_DIRECTORY_ "${SPIRV-Headers_INCLUDE_DIR}" ABSOLUTE)
 get_filename_component(_SPIRV_BR_OUTPUT_DIRECTORY_SOURCE_ "${CMAKE_CURRENT_BINARY_DIR}/src" ABSOLUTE)
 get_filename_component(_SPIRV_BR_OUTPUT_DIRECTORY_HEADER_ "${CMAKE_CURRENT_BINARY_DIR}/include" ABSOLUTE)
@@ -795,6 +792,17 @@ start_tracking_variables_for_propagation_to_parent()
 add_subdirectory(ext EXCLUDE_FROM_ALL)
 propagate_changed_variables_to_parent_scope()
 
+if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD AND TARGET NblExtIMGUI_UI)
+	set(_targets NblExtIMGUI_UI)
+	if(TARGET extImguibuiltinResourceData)
+		list(APPEND _targets extImguibuiltinResourceData)
+	endif()
+	set_target_properties(NblExtIMGUI_UI PROPERTIES EXCLUDE_FROM_ALL OFF)
+	install(TARGETS ${_targets} EXPORT NablaImGuiExportTargets
+		ARCHIVE DESTINATION ${_NBL_CPACK_PACKAGE_RELATIVE_ENTRY_}/lib/nbl/ext/ImGui COMPONENT Libraries)
+	install(EXPORT NablaImGuiExportTargets NAMESPACE Nabla:: DESTINATION cmake COMPONENT Libraries)
+endif()
+
 if(DEFINED NBL_EXT_CUDA_INTEROP_LIB AND TARGET ${NBL_EXT_CUDA_INTEROP_LIB})
 	if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD)
 		install(TARGETS ${NBL_EXT_CUDA_INTEROP_LIB}
@@ -825,9 +833,16 @@ if(DEFINED NBL_EXT_CAMERAS_LIB AND TARGET ${NBL_EXT_CAMERAS_LIB})
 	endif()
 endif()
 
+if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD AND TARGET NblExtMITSUBA_LOADER)
+	set_target_properties(NblExtMITSUBA_LOADER PROPERTIES EXCLUDE_FROM_ALL OFF)
+	install(TARGETS NblExtMITSUBA_LOADER expat EXPORT NablaExportTargets
+		ARCHIVE DESTINATION ${_NBL_CPACK_PACKAGE_RELATIVE_ENTRY_}/lib/nbl/ext/MitsubaLoader COMPONENT Libraries)
+endif()
+
 if(TARGET ${NBL_EXT_FULL_SCREEN_TRIANGLE_LIB})
 	set_target_properties(${NBL_EXT_FULL_SCREEN_TRIANGLE_LIB} PROPERTIES EXCLUDE_FROM_ALL OFF)
-	nbl_install_lib_spec(${NBL_EXT_FULL_SCREEN_TRIANGLE_LIB} "nbl/ext/FULL_SCREEN_TRIANGLE")
+	install(TARGETS ${NBL_EXT_FULL_SCREEN_TRIANGLE_LIB} EXPORT NablaExportTargets
+		ARCHIVE DESTINATION ${_NBL_CPACK_PACKAGE_RELATIVE_ENTRY_}/lib/nbl/ext/FULL_SCREEN_TRIANGLE COMPONENT Libraries)
 	target_link_libraries(Nabla INTERFACE
 		"$<INSTALL_INTERFACE:$<${_NBL_INSTALLED_CONFIG_Debug}:$<INSTALL_PREFIX>/debug/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_d.lib>>"
 		"$<INSTALL_INTERFACE:$<${_NBL_INSTALLED_CONFIG_Release}:$<INSTALL_PREFIX>/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE.lib>>"
@@ -836,7 +851,8 @@ if(TARGET ${NBL_EXT_FULL_SCREEN_TRIANGLE_LIB})
 
 	set(_NBL_EXT_FULL_SCREEN_TRIANGLE_BUILTINS_LIB "${NBL_EXT_FULL_SCREEN_TRIANGLE_LIB}_builtinsBuild")
 	if(NBL_EMBED_BUILTIN_RESOURCES AND TARGET ${_NBL_EXT_FULL_SCREEN_TRIANGLE_BUILTINS_LIB})
-		nbl_install_lib_spec(${_NBL_EXT_FULL_SCREEN_TRIANGLE_BUILTINS_LIB} "nbl/ext/FULL_SCREEN_TRIANGLE")
+		install(TARGETS ${_NBL_EXT_FULL_SCREEN_TRIANGLE_BUILTINS_LIB} EXPORT NablaExportTargets
+			ARCHIVE DESTINATION ${_NBL_CPACK_PACKAGE_RELATIVE_ENTRY_}/lib/nbl/ext/FULL_SCREEN_TRIANGLE COMPONENT Libraries)
 		target_link_libraries(Nabla INTERFACE
 			"$<INSTALL_INTERFACE:$<${_NBL_INSTALLED_CONFIG_Debug}:$<INSTALL_PREFIX>/debug/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_builtinsBuild_d.lib>>"
 			"$<INSTALL_INTERFACE:$<${_NBL_INSTALLED_CONFIG_Release}:$<INSTALL_PREFIX>/lib/nbl/ext/FULL_SCREEN_TRIANGLE/NblExtFULL_SCREEN_TRIANGLE_builtinsBuild.lib>>"
