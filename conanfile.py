@@ -115,8 +115,6 @@ class NablaConan(ConanFile):
         cmake = CMake(self)
         cmake.install()
 
-        copy(self, "*", src=os.path.join(self.source_folder, "cmake", "adjust"), dst=os.path.join(self.package_folder, "cmake", "adjust"))
-
     def package_info(self):
         # we already have our own NablaConfig.cmake, so set find_mode to none
         self.cpp_info.set_property("cmake_find_mode", "none")
