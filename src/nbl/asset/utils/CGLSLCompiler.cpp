@@ -44,11 +44,13 @@ namespace nbl::asset::impl
     class Includer : public shaderc::CompileOptions::IncluderInterface
     {
         const IShaderCompiler::CIncludeFinder* m_defaultIncludeFinder;
+        IShaderCompiler::CIncludeFinder::SSessionCache* m_readIncludeSessionCache;
+        IShaderCompiler::CIncludeFinder::SSessionCache* m_writeIncludeSessionCache;
         const system::ISystem* m_system;
         const uint32_t m_maxInclCnt;
 
     public:
-        Includer(const IShaderCompiler::CIncludeFinder* _inclFinder, const system::ISystem* _fs, uint32_t _maxInclCnt) : m_defaultIncludeFinder(_inclFinder), m_system(_fs), m_maxInclCnt{ _maxInclCnt } {}
+        Includer(const IShaderCompiler::CIncludeFinder* _inclFinder, IShaderCompiler::CIncludeFinder::SSessionCache* _readIncludeSessionCache, IShaderCompiler::CIncludeFinder::SSessionCache* _writeIncludeSessionCache, const system::ISystem* _fs, uint32_t _maxInclCnt) : m_defaultIncludeFinder(_inclFinder), m_readIncludeSessionCache(_readIncludeSessionCache), m_writeIncludeSessionCache(_writeIncludeSessionCache), m_system(_fs), m_maxInclCnt{ _maxInclCnt } {}
 
         //_requesting_source in top level #include's is what shaderc::Compiler's compiling functions get as `input_file_name` parameter
         //so in order for properly working relative #include's (""-type) `input_file_name` has to be path to file from which the GLSL source really come from
@@ -61,20 +63,18 @@ namespace nbl::asset::impl
             shaderc_include_result* res = new shaderc_include_result;
 
             std::filesystem::path relDir;
-            #ifdef NBL_EMBED_BUILTIN_RESOURCES
+        #ifndef NBL_EMBED_BUILTIN_RESOURCES
+            const bool reqBuiltin = false;
+        #else
             const bool reqFromBuiltin = builtin::hasPathPrefix(_requesting_source);
             const bool reqBuiltin = builtin::hasPathPrefix(_requested_source);
+            //While #includ'ing a builtin, one must specify its full path (starting with "nbl/builtin" or "/nbl/builtin").
+            //  This rule applies also while a builtin is #includ`ing another builtin.
+            //While including a filesystem file it must be either absolute path (or relative to any search dir added to asset::iIncludeHandler; <>-type),
+            //  or path relative to executable's working directory (""-type).
             if (!reqFromBuiltin && !reqBuiltin)
-            {
-                //While #includ'ing a builtin, one must specify its full path (starting with "nbl/builtin" or "/nbl/builtin").
-                //  This rule applies also while a builtin is #includ`ing another builtin.
-                //While including a filesystem file it must be either absolute path (or relative to any search dir added to asset::iIncludeHandler; <>-type),
-                //  or path relative to executable's working directory (""-type).
+        #endif // NBL_EMBED_BUILTIN_RESOURCES
                 relDir = std::filesystem::path(_requesting_source).parent_path();
-            }
-            #else
-            const bool reqBuiltin = false;
-            #endif // NBL_EMBED_BUILTIN_RESOURCES
             std::filesystem::path name = (_type == shaderc_include_type_relative) ? (relDir / _requested_source) : (_requested_source);
 
             if (std::filesystem::exists(name) && !reqBuiltin)
@@ -83,11 +83,11 @@ namespace nbl::asset::impl
             IShaderCompiler::IIncludeLoader::found_t result;
             if (_type == shaderc_include_type_relative)
             {
-                result = m_defaultIncludeFinder->getIncludeRelative(relDir, _requested_source);
+                result = m_defaultIncludeFinder->getIncludeRelative(relDir, _requested_source, true, m_readIncludeSessionCache, m_writeIncludeSessionCache);
             }
             else //shaderc_include_type_standard
             {
-                result = m_defaultIncludeFinder->getIncludeStandard(relDir, _requested_source);
+                result = m_defaultIncludeFinder->getIncludeStandard(relDir, _requested_source, true, m_readIncludeSessionCache, m_writeIncludeSessionCache);
             }
 
             if (!result)
@@ -138,10 +138,23 @@ CGLSLCompiler::CGLSLCompiler(core::smart_refctd_ptr<system::ISystem>&& system)
 
 std::string CGLSLCompiler::preprocessShader(std::string&& code, IShader::E_SHADER_STAGE& stage, const SPreprocessorOptions& preprocessOptions, std::vector<CCache::SEntry::SPreprocessingDependency>* dependencies) const
 {
+    auto effectiveOptions = preprocessOptions;
+    IShaderCompiler::CIncludeFinder::SSessionCache localIncludeSessionCache;
+    if (effectiveOptions.includeFinder)
+    {
+        if (!effectiveOptions.readIncludeSessionCache && !effectiveOptions.writeIncludeSessionCache)
+        {
+            effectiveOptions.readIncludeSessionCache = &localIncludeSessionCache;
+            effectiveOptions.writeIncludeSessionCache = &localIncludeSessionCache;
+        }
+        else if (!effectiveOptions.readIncludeSessionCache && effectiveOptions.writeIncludeSessionCache)
+            effectiveOptions.readIncludeSessionCache = effectiveOptions.writeIncludeSessionCache;
+    }
+
     if (!preprocessOptions.extraDefines.empty())
     {
         std::ostringstream insertion;
-        for (const auto& define : preprocessOptions.extraDefines)
+        for (const auto& define : effectiveOptions.extraDefines)
             insertion << "#define " << define.identifier << " " << define.definition << "\n";
         insertIntoStart(code,std::move(insertion));
     }
@@ -151,15 +164,15 @@ std::string CGLSLCompiler::preprocessShader(std::string&& code, IShader::E_SHADE
     shaderc::CompileOptions options;
     options.SetTargetSpirv(shaderc_spirv_version_1_6);
 
-    if (preprocessOptions.includeFinder != nullptr)
+    if (effectiveOptions.includeFinder != nullptr)
     {
-        options.SetIncluder(std::make_unique<impl::Includer>(preprocessOptions.includeFinder, m_system.get(), /*maxSelfInclusionCount*/5));//custom #include handler
+        options.SetIncluder(std::make_unique<impl::Includer>(effectiveOptions.includeFinder, effectiveOptions.readIncludeSessionCache, effectiveOptions.writeIncludeSessionCache, m_system.get(), /*maxSelfInclusionCount*/5));//custom #include handler
     }
     const shaderc_shader_kind scstage = stage == IShader::E_SHADER_STAGE::ESS_UNKNOWN ? shaderc_glsl_infer_from_source : ESStoShadercEnum(stage);
-    auto res = comp.PreprocessGlsl(code, scstage, preprocessOptions.sourceIdentifier.data(), options);
+    auto res = comp.PreprocessGlsl(code, scstage, effectiveOptions.sourceIdentifier.data(), options);
 
     if (res.GetCompilationStatus() != shaderc_compilation_status_success) {
-        preprocessOptions.logger.log("%s\n", system::ILogger::ELL_ERROR, res.GetErrorMessage().c_str());
+        effectiveOptions.logger.log("%s\n", system::ILogger::ELL_ERROR, res.GetErrorMessage().c_str());
         return nullptr;
     }
 
@@ -252,7 +265,7 @@ uint32_t CGLSLCompiler::encloseWithinExtraInclGuardsLeadingLines(uint32_t _maxIn
 
     return std::count(substr.begin(), substr.end(), '\n');
 }
-core::smart_refctd_ptr<ICPUShader> CGLSLCompiler::compileToSPIRV_impl(const std::string_view code, const IShaderCompiler::SCompilerOptions& options, std::vector<CCache::SEntry::SPreprocessingDependency>* dependencies) const
+core::smart_refctd_ptr<IShader> CGLSLCompiler::compileToSPIRV_impl(const std::string_view code, const IShaderCompiler::SCompilerOptions& options, std::vector<CCache::SEntry::SPreprocessingDependency>* dependencies) const
 {
     // The dependencies are only sent if a Cache was requested. Since caching is not supported for GLSL, we crash the program
     assert(!dependencies);
@@ -268,7 +281,7 @@ core::smart_refctd_ptr<ICPUShader> CGLSLCompiler::compileToSPIRV_impl(const std:
 
     shaderc::Compiler comp;
     shaderc::CompileOptions shadercOptions; //default options
-    shadercOptions.SetTargetSpirv(static_cast<shaderc_spirv_version>(glslOptions.targetSpirvVersion));
+    shadercOptions.SetTargetSpirv(static_cast<shaderc_spirv_version>(glslOptions.preprocessorOptions.targetSpirvVersion));
     const shaderc_shader_kind stage = glslOptions.stage == IShader::E_SHADER_STAGE::ESS_UNKNOWN ? shaderc_glsl_infer_from_source : ESStoShadercEnum(glslOptions.stage);
     if (glslOptions.debugInfoFlags.value != IShaderCompiler::E_DEBUG_INFO_FLAGS::EDIF_NONE)
         shadercOptions.SetGenerateDebugInfo();
@@ -282,7 +295,7 @@ core::smart_refctd_ptr<ICPUShader> CGLSLCompiler::compileToSPIRV_impl(const std:
 
         if (glslOptions.spirvOptimizer)
             outSpirv = glslOptions.spirvOptimizer->optimize(outSpirv.get(), glslOptions.preprocessorOptions.logger);
-        return core::make_smart_refctd_ptr<asset::ICPUShader>(std::move(outSpirv), glslOptions.stage, IShader::E_CONTENT_TYPE::ECT_SPIRV, glslOptions.preprocessorOptions.sourceIdentifier.data());
+        return core::make_smart_refctd_ptr<IShader>(std::move(outSpirv), IShader::E_CONTENT_TYPE::ECT_SPIRV, glslOptions.preprocessorOptions.sourceIdentifier.data());
     }
     else
     {

@@ -4,6 +4,7 @@
 
 // TODO: Remove all appearances of this class and refactor to use the real BDA once https://github.com/microsoft/DirectXShaderCompiler/issues/6541 is resolved
 //       Then, delete this file altogether.
+// TODO (2026-12-11): DXC #6541 was closed as "not planned". The whole buffer pointer and legacy BDA accessor code needs a fresh review, not worth going into that rabbit hole right now.
 
 
 #ifndef _NBL_BUILTIN_HLSL_LEGACY_BDA_ACCESSOR_INCLUDED_

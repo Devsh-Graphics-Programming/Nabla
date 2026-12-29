@@ -14,40 +14,36 @@
 
 include_guard(GLOBAL)
 
+include("${CMAKE_CURRENT_LIST_DIR}/nam/nam.cmake")
+
 include(ProcessorCount)
 
-function(nbl_handle_dll_definitions _TARGET_ _SCOPE_)
-	if(NOT TARGET Nabla)
-		message(FATAL_ERROR "Internal error, Nabla target must be defined!")
-	endif()
-	
-	if(NOT TARGET ${_TARGET_})
-		message(FATAL_ERROR "Internal error, requsted \"${_TARGET_}\" is not defined!")
+# tmp for external projects, to be removed later when I get rid of them (dxc + jpeg currently)
+function(nbl_append_sanitize_address_cmake_options out_list)
+	if(NOT NBL_SANITIZE_ADDRESS)
+		return()
 	endif()
 
-	if(NBL_DYNAMIC_MSVC_RUNTIME)
-		set(_NABLA_OUTPUT_DIR_ "${NBL_ROOT_PATH_BINARY}/src/nbl/$<CONFIG>/devshgraphicsprogramming.nabla")
-		
-		target_compile_definitions(${_TARGET_} ${_SCOPE_} 
-			_NABLA_DLL_NAME_="$<PATH:REMOVE_EXTENSION,$<TARGET_FILE_NAME:Nabla>>";_NABLA_OUTPUT_DIR_="${_NABLA_OUTPUT_DIR_}"
-		)		
-	endif()
-	
-	target_compile_definitions(${_TARGET_} ${_SCOPE_} 
-		_DXC_DLL_="${DXC_DLL}"
-	)
-endfunction()
-
-function(nbl_handle_runtime_lib_properties _TARGET_)
-	if(NOT TARGET ${_TARGET_})
-		message(FATAL_ERROR "Internal error, requsted \"${_TARGET_}\" is not defined!")
-	endif()
-
-	if(NBL_DYNAMIC_MSVC_RUNTIME)
-		set_target_properties(${_TARGET_} PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+	if(MSVC)
+		set(_NBL_ASAN_FLAG "/fsanitize=address")
 	else()
-		set_target_properties(${_TARGET_} PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+		set(_NBL_ASAN_FLAG "-fsanitize=address")
+		set(_NBL_ASAN_LINK_SUFFIX " ${_NBL_ASAN_FLAG}")
 	endif()
+
+	list(APPEND ${out_list}
+		"-DCMAKE_C_FLAGS:STRING=${CMAKE_C_FLAGS} ${_NBL_ASAN_FLAG}"
+		"-DCMAKE_CXX_FLAGS:STRING=${CMAKE_CXX_FLAGS} ${_NBL_ASAN_FLAG}"
+	)
+	if(DEFINED _NBL_ASAN_LINK_SUFFIX)
+		list(APPEND ${out_list}
+			"-DCMAKE_EXE_LINKER_FLAGS:STRING=${CMAKE_EXE_LINKER_FLAGS}${_NBL_ASAN_LINK_SUFFIX}"
+			"-DCMAKE_SHARED_LINKER_FLAGS:STRING=${CMAKE_SHARED_LINKER_FLAGS}${_NBL_ASAN_LINK_SUFFIX}"
+		)
+	endif()
+	unset(_NBL_ASAN_FLAG)
+	unset(_NBL_ASAN_LINK_SUFFIX)
+	set(${out_list} "${${out_list}}" PARENT_SCOPE)
 endfunction()
 
 # Macro creating project for an executable
@@ -55,104 +51,43 @@ endfunction()
 # Created because of common cmake code for examples and tools
 macro(nbl_create_executable_project _EXTRA_SOURCES _EXTRA_OPTIONS _EXTRA_INCLUDES _EXTRA_LIBS)
 	get_filename_component(_NBL_PROJECT_DIRECTORY_ "${CMAKE_CURRENT_SOURCE_DIR}" ABSOLUTE)
-	include("scripts/nbl/projectTargetName") # sets EXECUTABLE_NAME
-	
-	if(MSVC)
-		set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT ${EXECUTABLE_NAME})
-	endif()
+	get_filename_component(EXECUTABLE_NAME ${_NBL_PROJECT_DIRECTORY_} NAME)
+	string(TOLOWER ${EXECUTABLE_NAME} EXECUTABLE_NAME)
 	
 	project(${EXECUTABLE_NAME})
+	set_directory_properties(PROPERTIES VS_STARTUP_PROJECT ${EXECUTABLE_NAME})
+
+	set(NBL_EXECUTABLE_SOURCES
+		main.cpp
+		${_EXTRA_SOURCES}
+	)
 
 	if(ANDROID)
-		add_library(${EXECUTABLE_NAME} SHARED main.cpp ${_EXTRA_SOURCES})
+		add_library(${EXECUTABLE_NAME} SHARED ${NBL_EXECUTABLE_SOURCES})
 	else()
-		set(NBL_EXECUTABLE_SOURCES
-			main.cpp
-			${_EXTRA_SOURCES}
-		)
-		
 		add_executable(${EXECUTABLE_NAME} ${NBL_EXECUTABLE_SOURCES})
-		nbl_handle_runtime_lib_properties(${EXECUTABLE_NAME})
-		
-		if(WIN32 AND MSVC)
-			if(NBL_DYNAMIC_MSVC_RUNTIME)
-				target_link_options(${EXECUTABLE_NAME} PUBLIC "/DELAYLOAD:$<TARGET_FILE_NAME:Nabla>")
-			endif()
-			
-			target_link_options(${EXECUTABLE_NAME} PUBLIC "/DELAYLOAD:dxcompiler.dll")
-		endif()
 	endif()
 	
-	nbl_handle_dll_definitions(${EXECUTABLE_NAME} PUBLIC)
-
 	target_compile_definitions(${EXECUTABLE_NAME} PUBLIC _NBL_APP_NAME_="${EXECUTABLE_NAME}")
-	
-	if("${EXECUTABLE_NAME}" STREQUAL commonpch)
-		add_dependencies(${EXECUTABLE_NAME} Nabla)
-	else()
-		string(FIND "${_NBL_PROJECT_DIRECTORY_}" "${NBL_ROOT_PATH}/examples_tests" _NBL_FOUND_)
-		
-		if(NOT "${_NBL_FOUND_}" STREQUAL "-1") # the call was made for a target defined in examples_tests, request common api PCH
-			if(NOT TARGET ${NBL_EXECUTABLE_COMMON_API_TARGET})
-				message(FATAL_ERROR "Internal error, NBL_EXECUTABLE_COMMON_API_TARGET target must be defined to create an example target!")
-			endif()
-		
-			add_dependencies(${EXECUTABLE_NAME} ${NBL_EXECUTABLE_COMMON_API_TARGET})
-			target_link_libraries(${EXECUTABLE_NAME} PUBLIC ${NBL_EXECUTABLE_COMMON_API_TARGET})
-			target_precompile_headers("${EXECUTABLE_NAME}" REUSE_FROM "${NBL_EXECUTABLE_COMMON_API_TARGET}")
-		endif()
-	endif()
 		
 	target_include_directories(${EXECUTABLE_NAME}
 		PUBLIC "${NBL_ROOT_PATH}/examples_tests/common"
-		PUBLIC "${NBL_ROOT_PATH_BINARY}/include"
-		PUBLIC ../../include # in macro.. relative to what? TODO: correct
 		PRIVATE ${_EXTRA_INCLUDES}
 	)
 	target_link_libraries(${EXECUTABLE_NAME} PUBLIC Nabla ${_EXTRA_LIBS})
 
-	add_compile_options(${_EXTRA_OPTIONS})
-
-	if(NBL_SANITIZE_ADDRESS)
-		if(MSVC)
-			target_compile_options(${EXECUTABLE_NAME} PUBLIC /fsanitize=address)
-		else()
-			target_compile_options(${EXECUTABLE_NAME} PUBLIC -fsanitize=address)
-		endif()
-	endif()
-	
-	if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU")
-		# add_compile_options("-msse4.2 -mfpmath=sse") ????
-		add_compile_options(
-			"$<$<CONFIG:DEBUG>:-fstack-protector-all>"
-		)
-	
-		set(COMMON_LINKER_OPTIONS "-msse4.2 -mfpmath=sse -fuse-ld=gold")
-		set(CMAKE_EXE_LINKER_FLAGS_RELEASE "${COMMON_LINKER_OPTIONS}")
-		set(CMAKE_EXE_LINKER_FLAGS_DEBUG "${COMMON_LINKER_OPTIONS} -fstack-protector-strong")
-		if (NBL_GCC_SANITIZE_ADDRESS)
-			set(CMAKE_EXE_LINKER_FLAGS_DEBUG "${CMAKE_EXE_LINKER_FLAGS_DEBUG} -fsanitize=address")
-		endif()
-		if (NBL_GCC_SANITIZE_THREAD)
-			set(CMAKE_EXE_LINKER_FLAGS_DEBUG "${CMAKE_EXE_LINKER_FLAGS_DEBUG} -fsanitize=thread")
-		endif()
-		if (CMAKE_CXX_COMPILER_VERSION VERSION_GREATER 6.1)
-			add_compile_options(-Wno-error=ignored-attributes)
-		endif()
-	endif()
-
 	nbl_adjust_flags(TARGET ${EXECUTABLE_NAME} MAP_RELEASE Release MAP_RELWITHDEBINFO RelWithDebInfo MAP_DEBUG Debug)	
-	nbl_adjust_definitions() # macro defined in root CMakeLists
-	add_definitions(-D_NBL_PCH_IGNORE_PRIVATE_HEADERS)
+	nbl_adjust_definitions()
 
-	set_target_properties(${EXECUTABLE_NAME} PROPERTIES DEBUG_POSTFIX _d)
-	set_target_properties(${EXECUTABLE_NAME} PROPERTIES RELWITHDEBINFO_POSTFIX _rwdi)
-	set_target_properties(${EXECUTABLE_NAME}
-		PROPERTIES
+	add_compile_options(${_EXTRA_OPTIONS})
+	add_definitions(-D_NBL_PCH_IGNORE_PRIVATE_HEADERS) # TODO: wipe when we finally make Nabla PCH work as its supposed to
+	set_target_properties(${EXECUTABLE_NAME} PROPERTIES
+		DEBUG_POSTFIX _d
+		RELWITHDEBINFO_POSTFIX _rwdi
 		RUNTIME_OUTPUT_DIRECTORY_DEBUG "${PROJECT_SOURCE_DIR}/bin"
 		RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${PROJECT_SOURCE_DIR}/bin"
 		RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PROJECT_SOURCE_DIR}/bin"
-		VS_DEBUGGER_WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/bin" # for visual studio
+		VS_DEBUGGER_WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/bin"
 	)
 	if(MSVC)
 		# nothing special
@@ -239,7 +174,14 @@ macro(nbl_create_executable_project _EXTRA_SOURCES _EXTRA_OPTIONS _EXTRA_INCLUDE
 	file(RELATIVE_PATH _REL_DIR_ "${NBL_ROOT_PATH}" "${_EX_SOURCE_DIR_}")
 	
 	if(NOT "${EXECUTABLE_NAME}" STREQUAL commonpch)
-		nbl_install_exe_spec(${EXECUTABLE_NAME} "${_REL_DIR_}/bin")
+		set(_nbl_install_exe_args)
+		if(DEFINED NBL_EXECUTABLE_INSTALL_COMPONENT AND NOT NBL_EXECUTABLE_INSTALL_COMPONENT STREQUAL "")
+			list(APPEND _nbl_install_exe_args COMPONENT "${NBL_EXECUTABLE_INSTALL_COMPONENT}")
+		endif()
+		if(DEFINED NBL_EXECUTABLE_INSTALL_EXPORT_SET AND NOT NBL_EXECUTABLE_INSTALL_EXPORT_SET STREQUAL "")
+			list(APPEND _nbl_install_exe_args EXPORT "${NBL_EXECUTABLE_INSTALL_EXPORT_SET}")
+		endif()
+		nbl_install_exe_spec(${EXECUTABLE_NAME} "${_REL_DIR_}/bin" ${_nbl_install_exe_args})
 		
 		get_target_property(_NBL_${EXECUTABLE_NAME}_PACKAGE_RUNTIME_EXE_DIR_PATH_ ${EXECUTABLE_NAME} NBL_PACKAGE_RUNTIME_EXE_DIR_PATH)
 		get_target_property(_NBL_NABLA_PACKAGE_RUNTIME_DLL_DIR_PATH_ Nabla NBL_PACKAGE_RUNTIME_DLL_DIR_PATH)
@@ -252,74 +194,34 @@ macro(nbl_create_executable_project _EXTRA_SOURCES _EXTRA_OPTIONS _EXTRA_INCLUDE
 		target_compile_definitions(${EXECUTABLE_NAME}
 			PRIVATE "-DNBL_CPACK_PACKAGE_NABLA_DLL_DIR=\"${_NBL_NABLA_PACKAGE_RUNTIME_DLL_DIR_PATH_REL_TO_TARGET_}\"" 
 			PRIVATE	"-DNBL_CPACK_PACKAGE_DXC_DLL_DIR=\"${_NBL_DXC_PACKAGE_RUNTIME_DLL_DIR_PATH_REL_TO_TARGET_}\""
-			PRIVATE "-DNBL_CPACK_PACKAGE_NABLA_DLL_DIR_ABS_KEY=\"${_NBL_NABLA_PACKAGE_RUNTIME_DLL_DIR_PATH_}\"" 
-			PRIVATE	"-DNBL_CPACK_PACKAGE_DXC_DLL_DIR_ABS_KEY=\"${_NBL_DXC_PACKAGE_RUNTIME_DLL_DIR_PATH_}\""
 		)
 	endif()
 
 	nbl_project_process_test_module()
 endmacro()
 
-# TODO this macro needs more love
 macro(nbl_create_ext_library_project EXT_NAME LIB_HEADERS LIB_SOURCES LIB_INCLUDES LIB_OPTIONS DEF_OPTIONS)
 	set(LIB_NAME "NblExt${EXT_NAME}")
 	project(${LIB_NAME})
 
 	add_library(${LIB_NAME} ${LIB_SOURCES})
-
-	target_include_directories(${LIB_NAME}
-		PUBLIC $<TARGET_PROPERTY:Nabla,INCLUDE_DIRECTORIES>
-		PRIVATE ${LIB_INCLUDES}
-	)
 	
-	if(NBL_EMBED_BUILTIN_RESOURCES)
-		get_target_property(_BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY_ nblBuiltinResourceData BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY)
-		
-		target_include_directories(${LIB_NAME}
-			PUBLIC ${_BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY_}
-		)
-	endif()
-	
-	add_dependencies(${LIB_NAME} Nabla)
 	target_link_libraries(${LIB_NAME} PUBLIC Nabla)
-	target_compile_options(${LIB_NAME} PUBLIC ${LIB_OPTIONS})
-	target_compile_definitions(${LIB_NAME} PUBLIC ${DEF_OPTIONS})
-	
-	nbl_handle_dll_definitions(${LIB_NAME} PUBLIC)
-	nbl_handle_runtime_lib_properties(${LIB_NAME})
-
-	if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU")
-		add_compile_options(
-			"$<$<CONFIG:DEBUG>:-fstack-protector-all>"
-		)
-
-		set(COMMON_LINKER_OPTIONS "-msse4.2 -mfpmath=sse -fuse-ld=gold")
-		set(CMAKE_EXE_LINKER_FLAGS_RELEASE "${COMMON_LINKER_OPTIONS}")
-		set(CMAKE_EXE_LINKER_FLAGS_DEBUG "${COMMON_LINKER_OPTIONS} -fstack-protector-strong -fsanitize=address")
-	endif()
+	target_include_directories(${LIB_NAME} PRIVATE ${LIB_INCLUDES})
 
 	nbl_adjust_flags(TARGET ${LIB_NAME} MAP_RELEASE Release MAP_RELWITHDEBINFO RelWithDebInfo MAP_DEBUG Debug)
-	nbl_adjust_definitions() # macro defined in root CMakeLists
+	nbl_adjust_definitions()
 
-	set_target_properties(${LIB_NAME} PROPERTIES DEBUG_POSTFIX "")
-	set_target_properties(${LIB_NAME} PROPERTIES RELWITHDEBINFO_POSTFIX _rwdb)
-	set_target_properties(${LIB_NAME}
-		PROPERTIES
-		RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/bin"
+	target_compile_options(${LIB_NAME} PUBLIC ${LIB_OPTIONS})
+	target_compile_definitions(${LIB_NAME} PUBLIC ${DEF_OPTIONS})
+	set_target_properties(${LIB_NAME} PROPERTIES
+		DEBUG_POSTFIX _d
+		RELWITHDEBINFO_POSTFIX _rwdi
 	)
-	if(MSVC)
-		set_target_properties(${LIB_NAME}
-			PROPERTIES
-			RUNTIME_OUTPUT_DIRECTORY_DEBUG "${PROJECT_SOURCE_DIR}/bin"
-			RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PROJECT_SOURCE_DIR}/bin"
-			RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${PROJECT_SOURCE_DIR}/bin"
-			VS_DEBUGGER_WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/bin" # seems like has no effect
-		)
-	endif()
 	
 	if(LIB_HEADERS)
 		nbl_install_file_spec(${LIB_HEADERS} "nbl/ext/${EXT_NAME}")
-	endif()	
+	endif()
 	
 	nbl_install_lib_spec(${LIB_NAME} "nbl/ext/${EXT_NAME}")
 	
@@ -337,45 +239,12 @@ macro(nbl_create_ext_library_project EXT_NAME LIB_HEADERS LIB_SOURCES LIB_INCLUD
 	)
 endmacro()
 
-function(nbl_get_conf_dir _OUTVAR _CONFIG)
-	string(TOLOWER ${_CONFIG} CONFIG)
-	set(${_OUTVAR} "${NBL_ROOT_PATH_BINARY}/include/nbl/config/${CONFIG}" PARENT_SCOPE)
-endfunction()
-
-macro(nbl_generate_conf_files)
-	nbl_get_conf_dir(NBL_CONF_DIR_DEBUG Debug)
-	nbl_get_conf_dir(NBL_CONF_DIR_RELEASE Release)
-	nbl_get_conf_dir(NBL_CONF_DIR_RELWITHDEBINFO RelWithDebInfo)
-
-	set(_NBL_DEBUG 0)
-	set(_NBL_RELWITHDEBINFO 0)
-
-	configure_file("${NBL_ROOT_PATH}/include/nbl/config/BuildConfigOptions.h.in" "${NBL_CONF_DIR_RELEASE}/BuildConfigOptions.h.conf")
-	file(GENERATE OUTPUT "${NBL_CONF_DIR_RELEASE}/BuildConfigOptions.h" INPUT "${NBL_CONF_DIR_RELEASE}/BuildConfigOptions.h.conf" CONDITION $<CONFIG:Release>)
-
-	set(_NBL_DEBUG 0)
-	set(_NBL_RELWITHDEBINFO 1)
-	
-	configure_file("${NBL_ROOT_PATH}/include/nbl/config/BuildConfigOptions.h.in" "${NBL_CONF_DIR_RELWITHDEBINFO}/BuildConfigOptions.h.conf")
-	file(GENERATE OUTPUT "${NBL_CONF_DIR_RELWITHDEBINFO}/BuildConfigOptions.h" INPUT "${NBL_CONF_DIR_RELWITHDEBINFO}/BuildConfigOptions.h.conf" CONDITION $<CONFIG:RelWithDebInfo>)
-
-	set(_NBL_DEBUG 1)
-	set(_NBL_RELWITHDEBINFO 0)
-
-	configure_file("${NBL_ROOT_PATH}/include/nbl/config/BuildConfigOptions.h.in" "${NBL_CONF_DIR_DEBUG}/BuildConfigOptions.h.conf")
-	file(GENERATE OUTPUT "${NBL_CONF_DIR_DEBUG}/BuildConfigOptions.h" INPUT "${NBL_CONF_DIR_DEBUG}/BuildConfigOptions.h.conf" CONDITION $<CONFIG:Debug>)
-
-	unset(NBL_CONF_DIR_DEBUG)
-	unset(NBL_CONF_DIR_RELEASE)
-	unset(NBL_CONF_DIR_RELWITHDEBINFO)
-endmacro()
-
 ###########################################
 # Nabla install rules, directory structure:
 #
-# -	$<CONFIG>/include 		(header files)
-# - $<CONFIG>/lib 			(import/static/shared libraries)
-# - $<CONFIG>/runtime 		(DLLs/PDBs)
+# -	include 				(portable header files)
+# - $<CONFIG>/lib 			(static or import shared libraries)
+# - $<CONFIG>/runtime 		(DLLs/SOs/PDBs)
 # - $<CONFIG>/exe			(executables and media)
 #
 # If $<CONFIG> == Release, then the directory structure doesn't begin with $<CONFIG>
@@ -386,9 +255,7 @@ function(nbl_install_headers_spec _HEADERS _BASE_HEADERS_DIR)
 	foreach (file ${_HEADERS})
 		file(RELATIVE_PATH dir ${_BASE_HEADERS_DIR} ${file})
 		get_filename_component(dir ${dir} DIRECTORY)
-		install(FILES ${file} DESTINATION include/${dir} CONFIGURATIONS Release COMPONENT Headers)
-		install(FILES ${file} DESTINATION debug/include/${dir} CONFIGURATIONS Debug COMPONENT Headers)
-		install(FILES ${file} DESTINATION relwithdebinfo/include/${dir} CONFIGURATIONS RelWithDebInfo COMPONENT Headers)
+		install(FILES ${file} DESTINATION include/${dir} COMPONENT Headers)
 	endforeach()
 endfunction()
 
@@ -401,9 +268,7 @@ function(nbl_install_headers _HEADERS)
 endfunction()
 
 function(nbl_install_file_spec _FILES _RELATIVE_DESTINATION)
-	install(FILES ${_FILES} DESTINATION include/${_RELATIVE_DESTINATION} CONFIGURATIONS Release COMPONENT Headers)
-	install(FILES ${_FILES} DESTINATION debug/include/${_RELATIVE_DESTINATION} CONFIGURATIONS Debug COMPONENT Headers)
-	install(FILES ${_FILES} DESTINATION relwithdebinfo/include/${_RELATIVE_DESTINATION} CONFIGURATIONS RelWithDebInfo COMPONENT Headers)
+	install(FILES ${_FILES} DESTINATION include/${_RELATIVE_DESTINATION} COMPONENT Headers)
 endfunction()
 
 function(nbl_install_file _FILES)
@@ -411,9 +276,7 @@ function(nbl_install_file _FILES)
 endfunction()
 
 function(nbl_install_dir_spec _DIR _RELATIVE_DESTINATION)
-	install(DIRECTORY ${_DIR} DESTINATION include/${_RELATIVE_DESTINATION} CONFIGURATIONS Release COMPONENT Headers)
-	install(DIRECTORY ${_DIR} DESTINATION debug/include/${_RELATIVE_DESTINATION} CONFIGURATIONS Debug COMPONENT Headers)
-	install(DIRECTORY ${_DIR} DESTINATION relwithdebinfo/include/${_RELATIVE_DESTINATION} CONFIGURATIONS RelWithDebInfo COMPONENT Headers)
+	install(DIRECTORY ${_DIR} DESTINATION include/${_RELATIVE_DESTINATION} COMPONENT Headers)
 endfunction()
 
 function(nbl_install_dir _DIR)
@@ -485,11 +348,22 @@ function(nbl_install_program _TRGT)
 endfunction()
 
 function(nbl_install_exe_spec _TARGETS _RELATIVE_DESTINATION)
+	cmake_parse_arguments(_NBL_INSTALL_EXE "" "COMPONENT;EXPORT" "" ${ARGN})
 	set(_TARGETS ${_TARGETS})
 	set(_DEST_GE_ "${_NBL_CPACK_PACKAGE_RELATIVE_ENTRY_}/exe/${_RELATIVE_DESTINATION}")
+	set(_COMPONENT Executables)
+	if(_NBL_INSTALL_EXE_COMPONENT)
+		set(_COMPONENT "${_NBL_INSTALL_EXE_COMPONENT}")
+	endif()
+	set(_EXPORT_ARGS)
+	if(_NBL_INSTALL_EXE_EXPORT)
+		set(_EXPORT_ARGS EXPORT "${_NBL_INSTALL_EXE_EXPORT}")
+	endif()
 	
-	foreach(_CONFIGURATION_ IN LISTS CMAKE_CONFIGURATION_TYPES)
-		install(TARGETS ${_TARGETS} RUNTIME DESTINATION ${_DEST_GE_} CONFIGURATIONS ${_CONFIGURATION_} COMPONENT Executables)
+	install(TARGETS ${_TARGETS} ${_EXPORT_ARGS} RUNTIME DESTINATION ${_DEST_GE_} COMPONENT ${_COMPONENT})
+
+	foreach(_TRGT IN LISTS _TARGETS)
+		install(PROGRAMS $<TARGET_PDB_FILE:${_TRGT}> DESTINATION debug/exe/${_RELATIVE_DESTINATION} CONFIGURATIONS Debug COMPONENT ${_COMPONENT})
 	endforeach()
 	
 	foreach(_TRGT IN LISTS _TARGETS)
@@ -522,25 +396,6 @@ endfunction()
 
 function(nbl_install_media _FILE)
 	nbl_install_lib_spec("${_FILE}" "")
-endfunction()
-
-function(nbl_install_builtin_resources _TARGET_)
-	get_target_property(_BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY_ ${_TARGET_} BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY)
-	get_target_property(_BUILTIN_RESOURCES_HEADERS_ ${_TARGET_} BUILTIN_RESOURCES_HEADERS)
-	
-	nbl_install_headers_spec("${_BUILTIN_RESOURCES_HEADERS_}" "${_BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY_}")
-endfunction()
-
-function(nbl_install_config_header _CONF_HDR_NAME)
-	nbl_get_conf_dir(dir_deb Debug)
-	nbl_get_conf_dir(dir_rel Release)
-	nbl_get_conf_dir(dir_relWithDebInfo RelWithDebInfo)
-	set(file_deb "${dir_deb}/${_CONF_HDR_NAME}")
-	set(file_rel "${dir_rel}/${_CONF_HDR_NAME}")
-	set(file_relWithDebInfo "${dir_relWithDebInfo}/${_CONF_HDR_NAME}")
-	install(FILES ${file_rel} DESTINATION include CONFIGURATIONS Release)
-	install(FILES ${file_deb} DESTINATION debug/include CONFIGURATIONS Debug)
-	install(FILES ${file_relWithDebInfo} DESTINATION relwithdebinfo/include CONFIGURATIONS RelWithDebInfo)
 endfunction()
 
 function(NBL_TEST_MODULE_INSTALL_FILE _NBL_FILEPATH_)
@@ -968,18 +823,6 @@ function(nbl_project_process_test_module)
 	endif()
 endfunction()
 
-# links builtin resource target to a target
-# @_TARGET_@ is target name builtin resource target will be linked to
-# @_BS_TARGET_@ is a builtin resource target
-
-function(LINK_BUILTIN_RESOURCES_TO_TARGET _TARGET_ _BS_TARGET_)
-	add_dependencies(${_TARGET_} ${_BS_TARGET_})
-	target_link_libraries(${_TARGET_} PUBLIC ${_BS_TARGET_})
-	
-	get_target_property(_BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY_ ${_BS_TARGET_} BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY)
-	target_include_directories(${_TARGET_} PUBLIC "${_BUILTIN_RESOURCES_INCLUDE_SEARCH_DIRECTORY_}")
-endfunction()
-
 macro(nbl_android_create_apk _TARGET)
 	get_target_property(TARGET_NAME ${_TARGET} NAME)
 	# TARGET_NAME_IDENTIFIER is identifier that can be used in code
@@ -1205,87 +1048,6 @@ macro(propagate_changed_variables_to_parent_scope)
     endforeach()
 endmacro()
 
-macro(glue_source_definitions NBL_TARGET NBL_REFERENCE_RETURN_VARIABLE)
-	macro(NBL_INSERT_DEFINITIONS _NBL_DEFINITIONS_)
-		string(FIND "${_NBL_DEFINITIONS_}" "NOTFOUND" CHECK)
-			if(${CHECK} EQUAL -1)
-				list(APPEND TESTEST ${_NBL_DEFINITIONS_})
-			endif()
-	endmacro()
-		
-	get_directory_property(NBL_DIRECTORY_DEFINITIONS COMPILE_DEFINITIONS)
-
-	if(DEFINED NBL_DIRECTORY_DEFINITIONS)
-		NBL_INSERT_DEFINITIONS("${NBL_DIRECTORY_DEFINITIONS}")
-	endif()
-	
-	get_target_property(NBL_COMPILE_DEFS ${NBL_TARGET} COMPILE_DEFINITIONS)
-	if(DEFINED NBL_COMPILE_DEFS)
-		foreach(def IN LISTS NBL_COMPILE_DEFS)
-			NBL_INSERT_DEFINITIONS(${def})
-		endforeach()
-	endif()
-	
-	foreach(trgt IN LISTS _NBL_3RDPARTY_TARGETS_)			 
-			 get_target_property(NBL_COMPILE_DEFS ${trgt} COMPILE_DEFINITIONS)
-			 
-			 if(DEFINED NBL_COMPILE_DEFS)
-				NBL_INSERT_DEFINITIONS(${NBL_COMPILE_DEFS})
-			 endif()
-	endforeach()
-	
-	foreach(def IN LISTS TESTEST)	
-		string(FIND "${def}" "-D" CHECK)
-			if(${CHECK} EQUAL -1)
-				list(APPEND ${NBL_REFERENCE_RETURN_VARIABLE} ${def})
-			else()
-				string(LENGTH "-D" _NBL_D_LENGTH_)
-				string(LENGTH ${def} _NBL_DEFINITION_LENGTH_)
-				math(EXPR _NBL_DEFINITION_WITHOUT_D_LENGTH_ "${_NBL_DEFINITION_LENGTH_} - ${_NBL_D_LENGTH_}" OUTPUT_FORMAT DECIMAL)
-				string(SUBSTRING ${def} ${_NBL_D_LENGTH_} ${_NBL_DEFINITION_WITHOUT_D_LENGTH_} _NBL_DEFINITION_WITHOUT_D_)
-				
-				list(APPEND ${NBL_REFERENCE_RETURN_VARIABLE} ${_NBL_DEFINITION_WITHOUT_D_})
-			endif()
-	endforeach()
-	
-	list(REMOVE_DUPLICATES ${NBL_REFERENCE_RETURN_VARIABLE})
-	
-	foreach(_NBL_DEF_ IN LISTS ${NBL_REFERENCE_RETURN_VARIABLE})
-		string(FIND "${_NBL_DEF_}" "=" _NBL_POSITION_ REVERSE)
-		
-		# put target compile definitions without any value into wrapper file
-		if(_NBL_POSITION_ STREQUAL -1)
-			if(NOT ${_NBL_DEF_} STREQUAL "__NBL_BUILDING_NABLA__")
-				string(APPEND WRAPPER_CODE 
-					"#ifndef ${_NBL_DEF_}\n"
-					"#define ${_NBL_DEF_}\n"
-					"#endif // ${_NBL_DEF_}\n\n"
-				)
-			endif()
-		else()
-			# put target compile definitions with an assigned value into wrapper file
-			string(SUBSTRING "${_NBL_DEF_}" 0 ${_NBL_POSITION_} _NBL_CLEANED_DEF_)
-			
-			string(LENGTH "${_NBL_DEF_}" _NBL_DEF_LENGTH_)
-			math(EXPR _NBL_SHIFTED_POSITION_ "${_NBL_POSITION_} + 1" OUTPUT_FORMAT DECIMAL)
-			math(EXPR _NBL_DEF_VALUE_LENGTH_ "${_NBL_DEF_LENGTH_} - ${_NBL_SHIFTED_POSITION_}" OUTPUT_FORMAT DECIMAL)
-			string(SUBSTRING "${_NBL_DEF_}" ${_NBL_SHIFTED_POSITION_} ${_NBL_DEF_VALUE_LENGTH_} _NBL_DEF_VALUE_)
-			
-			string(APPEND WRAPPER_CODE 
-				"#ifndef ${_NBL_CLEANED_DEF_}\n"
-				"#define ${_NBL_CLEANED_DEF_} ${_NBL_DEF_VALUE_}\n"
-				"#endif // ${_NBL_CLEANED_DEF_}\n\n"
-			)
-		endif()
-	endforeach()
-	
-	set(${NBL_REFERENCE_RETURN_VARIABLE} "${WRAPPER_CODE}")
-endmacro()
-
-macro(write_source_definitions NBL_FILE NBL_WRAPPER_CODE_TO_WRITE)
-	file(WRITE "${NBL_FILE}" "${NBL_WRAPPER_CODE_TO_WRITE}")
-endmacro()
-
 function(NBL_GET_ALL_TARGETS NBL_OUTPUT_VAR)
     set(NBL_TARGETS)
     NBL_GET_ALL_TARGETS_RECURSIVE(NBL_TARGETS ${CMAKE_CURRENT_SOURCE_DIR})
@@ -1335,3 +1097,29 @@ macro(NBL_TARGET_FORCE_ASSEMBLER_EXECUTABLE _NBL_TARGET_ _NBL_ASM_DIALECT_ _NBL_
 		PROPERTIES LANGUAGE "${_NBL_ASM_DIALECT_}"
 	)
 endmacro()
+
+macro(NBL_WAIT_FOR SLEEP_DURATION)
+	execute_process(COMMAND ${CMAKE_COMMAND} -E sleep ${SLEEP_DURATION})
+endmacro()
+
+macro(NBL_DOCKER)
+	execute_process(COMMAND ${DOCKER_EXECUTABLE} ${ARGN} 
+		RESULT_VARIABLE DOCKER_EXIT_CODE 
+		OUTPUT_VARIABLE DOCKER_OUTPUT_VAR
+	)
+endmacro()
+
+function(NBL_ADJUST_FOLDERS NS)
+	NBL_GET_ALL_TARGETS(TARGETS)
+	foreach(T IN LISTS TARGETS)
+		get_target_property(NBL_FOLDER ${T} FOLDER)
+				
+		if(NBL_FOLDER)
+			set_target_properties(${T} PROPERTIES FOLDER "${NS}/${NBL_FOLDER}")
+		else()
+			set_target_properties(${T} PROPERTIES FOLDER "${NS}")
+		endif()
+	endforeach()
+endfunction()
+
+include("${CMAKE_CURRENT_LIST_DIR}/../src/nbl/builtin/nsc.cmake")

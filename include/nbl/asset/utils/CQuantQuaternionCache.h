@@ -7,6 +7,7 @@
 
 
 #include "nbl/asset/utils/CDirQuantCacheBase.h"
+#include "nbl/builtin/hlsl/math/quaternions.hlsl"
 
 
 namespace nbl
@@ -60,9 +61,9 @@ class CQuantQuaternionCache : public CDirQuantCacheBase<impl::Projection,impl::Q
 
 	public:
 		template<E_FORMAT CacheFormat>
-		value_type_t<CacheFormat> quantize(const hlsl::quaternion<float>& quat)
+		value_type_t<CacheFormat> quantize(const hlsl::math::quaternion<float>& quat)
 		{
-			return Base::quantize<4u,CacheFormat>(reinterpret_cast<const hlsl::float32_t4&>(quat));
+			return Base::quantize<4u,CacheFormat>(quat.data);
 		}
 };
 

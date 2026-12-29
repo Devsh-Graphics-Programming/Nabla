@@ -6,6 +6,7 @@
 
 #ifdef __HLSL_VERSION 
 // TODO: DXC doesn't get this, we need our own
+// TODO (2026-12-11): check again after the DXC update
 #define static_assert(...) _Static_assert(__VA_ARGS__)
 
 // TODO: switch between enabled and disabled depending on Nabla build config
@@ -32,6 +33,14 @@ inline auto functionAlias(Args&&... args) -> decltype(origFunctionName(std::forw
     return origFunctionName(std::forward<Args>(args)...); \
 }
 
+#endif
+
+#ifdef __HLSL_VERSION
+#define NBL_UNROLL [[unroll]]
+#define NBL_UNROLL_LIMITED(LIMIT) [unroll(LIMIT)]
+#else
+#define NBL_UNROLL
+#define NBL_UNROLL_LIMITED(LIMIT)
 #endif
 
 #ifdef __HLSL_VERSION // cause DXC is insane

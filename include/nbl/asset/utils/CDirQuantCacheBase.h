@@ -10,10 +10,11 @@
 #include <limits>
 #include <cmath>
 
-#include "parallel-hashmap/parallel_hashmap/phmap_dump.h"
+#include "gtl/phmap_dump.hpp"
 
 
 #include "nbl/core/declarations.h"
+#include "nbl/builtin/hlsl/cpp_compat/vector.hlsl"
 
 #include "nbl/system/declarations.h"
 
@@ -21,7 +22,7 @@
 #include "nbl/asset/ICPUBuffer.h"
 #include "nbl/asset/utils/phmap_serialization.h"
 #include "nbl/asset/utils/phmap_deserialization.h"
-#include "nbl/builtin/hlsl/cpp_compat/vector.hlsl"
+
 
 
 namespace nbl 
@@ -56,10 +57,11 @@ class CDirQuantCacheBase
 					return *this;
 				}
 
-				inline hlsl::uint32_t4 getValue() const
+				hlsl::uint32_t4 getValue() const
 				{
-					return hlsl::uint32_t4(x,y,z,0);
+					return { x, y, z, 0 };
 				}
+
 
 			private:
 				uint8_t x;
@@ -88,9 +90,9 @@ class CDirQuantCacheBase
 					return *this;
 				}
 
-				inline hlsl::uint32_t4 getValue() const
+				hlsl::uint32_t4 getValue() const
 				{
-					return hlsl::uint32_t4(x,y,z,w);
+					return { x, y, z, w };
 				}
 				
 			private:
@@ -115,8 +117,8 @@ class CDirQuantCacheBase
 				Vector1010102& operator=(const Vector1010102&) = default;
 				Vector1010102& operator=(const hlsl::uint32_t4& val)
 				{
-					constexpr auto storageBits = quantizationBits+1u;
-					storage = val.x|(val.y<<storageBits)|(val.z<<(storageBits*2u));
+					constexpr auto storageBits = quantizationBits + 1u;
+					storage = val.x | (val.y << storageBits) | (val.z << (storageBits * 2u));
 					return *this;
 				}
 
@@ -129,13 +131,13 @@ class CDirQuantCacheBase
 					return storage==other.storage;
 				}
 
-				inline hlsl::uint32_t4 getValue() const
+				hlsl::uint32_t4 getValue() const
 				{
-					constexpr auto storageBits = quantizationBits+1u;
-					const hlsl::uint32_t4 mask((0x1u<<storageBits)-1u);
-					return hlsl::uint32_t4(storage,storage>>storageBits,storage>>(storageBits*2u),0)&mask;
+					constexpr auto storageBits = quantizationBits + 1u;
+					const auto mask = (0x1u << storageBits) - 1u;
+					return { storage & mask, (storage >> storageBits) & mask, (storage >> (storageBits * 2)) & mask, 0};
 				}
-				
+
 			private:
 				uint32_t storage;
 		};
@@ -162,11 +164,11 @@ class CDirQuantCacheBase
 					return *this;
 				}
 
-				inline hlsl::uint32_t4 getValue() const
+				hlsl::uint32_t4 getValue() const
 				{
-					return hlsl::uint32_t4(x,y,z,0);
+					return { x, y, z, 0 };
 				}
-				
+
 			private:
 				uint16_t x;
 				uint16_t y;
@@ -194,11 +196,11 @@ class CDirQuantCacheBase
 					return *this;
 				}
 
-				inline hlsl::uint32_t4 getValue() const
+				hlsl::uint32_t4 getValue() const
 				{
-					return hlsl::uint32_t4(x,y,z,w);
+					return { x, y, z, w };
 				}
-				
+
 			private:
 				uint16_t x;
 				uint16_t y;
@@ -243,7 +245,7 @@ struct CDirQuantCacheBase::value_type<EF_R16G16B16A16_SNORM>
 
 
 template<typename Key, class Hash, E_FORMAT... Formats>
-class CDirQuantCacheBase : public impl::CDirQuantCacheBase
+class CDirQuantCacheBase : public virtual core::IReferenceCounted, public impl::CDirQuantCacheBase
 { 
 	public:
 		template<E_FORMAT CacheFormat>
@@ -281,7 +283,7 @@ class CDirQuantCacheBase : public impl::CDirQuantCacheBase
 				backup.swap(particularCache);
 			
 			CBufferPhmapInputArchive buffWrap(buffer);
-			bool loadingSuccess = particularCache.load(buffWrap);
+			bool loadingSuccess = particularCache.phmap_load(buffWrap);
 
 			if (!replaceCurrentContents || !loadingSuccess)
 				particularCache.merge(std::move(backup));
@@ -332,7 +334,7 @@ class CDirQuantCacheBase : public impl::CDirQuantCacheBase
 				return false;
 
 			CBufferPhmapOutputArchive buffWrap(buffer);
-			return std::get<cache_type_t<CacheFormat>>(cache).dump(buffWrap);
+			return std::get<cache_type_t<CacheFormat>>(cache).phmap_dump(buffWrap);
 		}
 
 		//!
@@ -376,11 +378,30 @@ class CDirQuantCacheBase : public impl::CDirQuantCacheBase
 		std::tuple<cache_type_t<Formats>...> cache;
 		
 		template<uint32_t dimensions, E_FORMAT CacheFormat>
-		value_type_t<CacheFormat> quantize(const hlsl::float32_t4& value)
+		value_type_t<CacheFormat> quantize(const hlsl::vector<hlsl::float32_t, dimensions>& value)
 		{
-			const auto negativeMask = value < hlsl::float32_t4(0.0f);
+			using float32_tN = hlsl::vector<hlsl::float32_t, dimensions>;
 
-			const hlsl::float32_t4 absValue = abs(value);
+			auto to_vec_t4 = []<typename T>(hlsl::vector<T, dimensions> src, T padValue) -> hlsl::vector<T, 4>
+			{
+				if constexpr(dimensions == 1)
+				{
+					return {src.x, padValue, padValue, padValue};
+				} else if constexpr (dimensions == 2)
+				{
+					return {src.x, src.y, padValue, padValue};
+				} else if constexpr (dimensions == 3)
+				{
+					return {src.x, src.y, src.z, padValue};
+				} else if constexpr (dimensions == 4)
+				{
+					return {src.x, src.y, src.z, src.w};
+				}
+			};
+
+			const auto negativeMask = to_vec_t4(lessThan(value, float32_tN(0.0f)), false);
+
+			const float32_tN absValue = abs(value);
 			const auto key = Key(absValue);
 
 			constexpr auto quantizationBits = quantization_bits_v<CacheFormat>;
@@ -392,32 +413,50 @@ class CDirQuantCacheBase : public impl::CDirQuantCacheBase
 					quantized = found->second;
 				else
 				{
-					const hlsl::float32_t4 fit = findBestFit<dimensions,quantizationBits>(absValue);
+					const auto fit = findBestFit<dimensions,quantizationBits>(absValue);
 
-					quantized = hlsl::uint32_t4(hlsl::abs(fit));
+					const auto abs_fit = to_vec_t4(abs(fit), 0.f);
+					quantized = hlsl::uint32_t4(abs_fit.x, abs_fit.y, abs_fit.z, abs_fit.w);
+
 					insertIntoCache<CacheFormat>(key,quantized);
 				}
 			}
 
-			const hlsl::uint32_t4 xorflag((0x1u<<(quantizationBits+1u))-1u);
-			auto restoredAsVec = quantized.getValue()^glm::mix(hlsl::uint32_t4(0u),xorflag,negativeMask);
-			restoredAsVec += glm::mix(hlsl::uint32_t4(0u),hlsl::uint32_t4(1u),negativeMask);
-			return value_type_t<CacheFormat>(restoredAsVec&xorflag);
+			auto select = [](hlsl::uint32_t4 val1, hlsl::uint32_t4 val2, hlsl::bool4 mask)
+			{
+					hlsl::uint32_t4 retval;
+					retval.x = mask.x ? val2.x : val1.x;
+					retval.y = mask.y ? val2.y : val1.y;
+					retval.z = mask.z ? val2.z : val1.z;
+					retval.w = mask.w ? val2.w : val1.w;
+					return retval;
+			};
+;
+			// create all one bits
+			const hlsl::uint32_t4 xorflag((0x1u << (quantizationBits + 1u)) - 1u);
+
+			// for positive number xoring with 0 keep its value
+			// for negative number we xor with all one which will flip the bits, then we add one later. Flipping the bits then adding one will turn positive number into negative number
+			auto restoredAsVec = quantized.getValue() ^ select(hlsl::uint32_t4(0u), hlsl::uint32_t4(xorflag), negativeMask);
+			restoredAsVec += hlsl::uint32_t4(negativeMask);
+
+			return value_type_t<CacheFormat>(restoredAsVec);
 		}
 
 		template<uint32_t dimensions, uint32_t quantizationBits>
-		static inline hlsl::float32_t4 findBestFit(const hlsl::float32_t4& value)
+		static inline hlsl::vector<hlsl::float32_t, dimensions> findBestFit(const hlsl::vector<hlsl::float32_t, dimensions>& value)
 		{
+			using float32_tN = hlsl::vector<hlsl::float32_t, dimensions>;
 			static_assert(dimensions>1u,"No point");
 			static_assert(dimensions<=4u,"High Dimensions are Hard!");
-			// precise normalize
-			const auto vectorForDots = value / length(value);
+
+			const auto vectorForDots = hlsl::normalize(value);
 
 			//
-			hlsl::float32_t4 fittingVector;
-			hlsl::float32_t4 floorOffset;
+			float32_tN fittingVector;
+			float32_tN floorOffset = {};
 			constexpr uint32_t cornerCount = (0x1u<<(dimensions-1u))-1u;
-			hlsl::float32_t4 corners[cornerCount] = {};
+			float32_tN corners[cornerCount] = {};
 			{
 				uint32_t maxDirCompIndex = 0u;
 				for (auto i=1u; i<dimensions; i++)
@@ -426,12 +465,12 @@ class CDirQuantCacheBase : public impl::CDirQuantCacheBase
 				//
 				const float maxDirectionComp = value[maxDirCompIndex];
 				//max component of 3d normal cannot be less than sqrt(1/D)
-				if (maxDirectionComp < std::sqrtf(0.9998f / float(dimensions)))
+				if (maxDirectionComp < std::sqrtf(0.999683f / float(dimensions)))
 				{
 					_NBL_DEBUG_BREAK_IF(true);
-					return hlsl::float32_t4(0.f);
+					return float32_tN(0.f);
 				}
-				fittingVector = value / hlsl::float32_t4(maxDirectionComp);
+				fittingVector = value / maxDirectionComp;
 				floorOffset[maxDirCompIndex] = 0.499f;
 				const uint32_t localCorner[7][3] = {
 					{1,0,0},
@@ -451,12 +490,12 @@ class CDirQuantCacheBase : public impl::CDirQuantCacheBase
 				}
 			}
 
-			hlsl::float32_t4 bestFit;
+			float32_tN bestFit;
 			float closestTo1 = -1.f;
-			auto evaluateFit = [&](const hlsl::float32_t4& newFit) -> void
+			auto evaluateFit = [&](const float32_tN& newFit) -> void
 			{
-				auto newFitLen = hlsl::length(newFit);
-				const float dp = hlsl::dot<hlsl::float32_t4>(newFit,vectorForDots) / newFitLen;
+				auto newFitLen = length(newFit);
+				const float dp = hlsl::dot(newFit,vectorForDots) / (newFitLen);
 				if (dp > closestTo1)
 				{
 					closestTo1 = dp;
@@ -465,18 +504,18 @@ class CDirQuantCacheBase : public impl::CDirQuantCacheBase
 			};
 
 			constexpr uint32_t cubeHalfSize = (0x1u << quantizationBits) - 1u;
-			const hlsl::float32_t4 cubeHalfSizeND = hlsl::float32_t4(cubeHalfSize);
+			const float32_tN cubeHalfSizeND = hlsl::promote<float32_tN>(cubeHalfSize);
 			for (uint32_t n=cubeHalfSize; n>0u; n--)
 			{
 				//we'd use float addition in the interest of speed, to increment the loop
 				//but adding a small number to a large one loses precision, so multiplication preferrable
-				hlsl::float32_t4 bottomFit = hlsl::floor(fittingVector*float(n)+floorOffset);
-				if (hlsl::all(bottomFit<=cubeHalfSizeND))
+				const auto bottomFit = glm::floor(fittingVector * float(n) + floorOffset);
+				if (hlsl::all(glm::lessThanEqual(bottomFit, cubeHalfSizeND)))
 					evaluateFit(bottomFit);
-				for (auto i=0u; i<cornerCount; i++)
+				for (auto i = 0u; i < cornerCount; i++)
 				{
 					auto bottomFitTmp = bottomFit+corners[i];
-					if (hlsl::all(bottomFitTmp<=cubeHalfSizeND))
+					if (hlsl::all(glm::lessThanEqual(bottomFitTmp, cubeHalfSizeND)))
 						evaluateFit(bottomFitTmp);
 				}
 			}
@@ -487,7 +526,7 @@ class CDirQuantCacheBase : public impl::CDirQuantCacheBase
 		template<E_FORMAT CacheFormat>
 		static inline size_t getSerializedCacheSizeInBytes_impl(size_t capacity)
 		{
-			return 1u+sizeof(size_t)*2u+phmap::priv::Group::kWidth+(sizeof(typename cache_type_t<CacheFormat>::slot_type)+1u)*capacity;
+			return 1u+sizeof(size_t)*2u+gtl::priv::Group::kWidth+(sizeof(typename cache_type_t<CacheFormat>::slot_type)+1u)*capacity;
 		}
 		template<E_FORMAT CacheFormat>
 		static inline bool validateSerializedCache(const SBufferRange<const ICPUBuffer>& buffer)

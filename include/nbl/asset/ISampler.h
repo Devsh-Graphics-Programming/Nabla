@@ -1,9 +1,8 @@
-// Copyright (C) 2018-2020 - DevSH Graphics Programming Sp. z O.O.
+// Copyright (C) 2018-2025 - DevSH Graphics Programming Sp. z O.O.
 // This file is part of the "Nabla Engine".
 // For conditions of distribution and use, see copyright notice in nabla.h
-
-#ifndef __NBL_ASSET_I_SAMPLER_H_INCLUDED__
-#define __NBL_ASSET_I_SAMPLER_H_INCLUDED__
+#ifndef _NBL_ASSET_I_SAMPLER_H_INCLUDED_
+#define _NBL_ASSET_I_SAMPLER_H_INCLUDED_
 
 #include "nbl/asset/IDescriptor.h"
 #include "nbl/builtin/hlsl/enums.hlsl"
@@ -78,7 +77,7 @@ class ISampler : public IDescriptor
 				//! Boolean, compare ref to texture
 				uint32_t CompareEnable : 1 = false;
 				//! Values taken from E_COMPARE_OP
-				uint32_t CompareFunc : 3 = ECO_GREATER;
+				uint32_t CompareFunc : 3 = ECO_LESS;
 			};
 			float LodBias = 0.f;
 			float MinLod = -1000.f;

@@ -1,13 +1,269 @@
+set(NBL_NSC_MODE "PACKAGE" CACHE STRING "How to provide the nsc build tool. Valid values: SOURCE and PACKAGE")
+set_property(CACHE NBL_NSC_MODE PROPERTY STRINGS SOURCE PACKAGE)
+set(NBL_NSC_PACKAGE_ROOT "" CACHE PATH "Path to an unpacked Nabla package root that exposes COMPONENTS NSC.")
+set(NBL_NSC_MANIFEST_ROOT "" CACHE PATH "Path to the local nsc manifest root.")
+set(NBL_NSC_REPO "" CACHE STRING "GitHub repository used to resolve nsc package payload assets.")
+set(NBL_NSC_TAG "" CACHE STRING "Explicit GitHub release tag override for the nsc package payload.")
+set(NBL_NSC_TAG_FILE "" CACHE FILEPATH "Path to the text file that pins the GitHub release tag for the nsc package payload.")
+set(NBL_NSC_CHANNEL "" CACHE STRING "Manifest channel used to resolve the host nsc package payload.")
+set(NBL_NSC_CACHE_ROOT "" CACHE PATH "Shared NAM cache root used for nsc package payloads.")
+set(NBL_NSC_TOOLCHAIN_ROOT "" CACHE PATH "Directory used to materialize the fetched nsc package payload.")
+set(NBL_NSC_EXTRA_ARGS "" CACHE STRING "Semicolon-separated extra arguments appended to every nsc invocation")
+
+if(NOT NBL_NSC_MODE MATCHES "^(SOURCE|PACKAGE)$")
+	message(FATAL_ERROR "Invalid NBL_NSC_MODE=\"${NBL_NSC_MODE}\". Valid values are SOURCE and PACKAGE.")
+endif()
+
+if(NBL_NSC_USE_PACKAGE_BUILTINS AND NOT NBL_NSC_MODE STREQUAL "PACKAGE")
+	message(FATAL_ERROR "NBL_NSC_USE_PACKAGE_BUILTINS=ON requires NBL_NSC_MODE=PACKAGE.")
+endif()
+
+if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD)
+	install(FILES
+		"${NBL_ROOT_PATH}/src/nbl/builtin/nsc.cmake"
+		"${NBL_ROOT_PATH}/src/nbl/builtin/utils.cmake"
+		"${NBL_ROOT_PATH}/src/nbl/builtin/builtinHeaderGen.py"
+		"${NBL_ROOT_PATH}/src/nbl/builtin/builtinDataGen.py"
+		DESTINATION cmake/builtin
+		COMPONENT NSCConfig
+	)
+	install(FILES "${NBL_ROOT_PATH}/cmake/NablaNSCHelpers.cmake"
+		DESTINATION cmake
+		COMPONENT NSCConfig
+	)
+	configure_file(
+		"${NBL_ROOT_PATH}/cmake/NablaNSCHelpers.cmake"
+		"${NBL_ROOT_PATH_BINARY}/NablaNSCHelpers.cmake"
+		COPYONLY
+	)
+endif()
+
+function(nbl_nsc_get_default_host_channel OUT_VAR)
+	if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+		set(_os windows)
+	elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+		set(_os linux)
+	elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+		set(_os macos)
+	else()
+		message(FATAL_ERROR "NBL_NSC_MODE=PACKAGE is not configured for host OS \"${CMAKE_SYSTEM_NAME}\".")
+	endif()
+
+	if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X64)$")
+		set(_arch x64)
+	elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$")
+		set(_arch arm64)
+	else()
+		message(FATAL_ERROR "NBL_NSC_MODE=PACKAGE is not configured for host architecture \"${CMAKE_SYSTEM_PROCESSOR}\".")
+	endif()
+
+	set(${OUT_VAR} "nsc-${_os}-${_arch}-release" PARENT_SCOPE)
+endfunction()
+
+function(nbl_nsc_get_default_toolchain_root OUT_VAR)
+	file(TO_CMAKE_PATH "${NBL_ROOT_PATH_BINARY}/toolchains" _toolchain_root)
+	set(${OUT_VAR} "${_toolchain_root}" PARENT_SCOPE)
+endfunction()
+
+nbl_nsc_get_default_host_channel(_nbl_nsc_default_channel)
+file(TO_CMAKE_PATH "${CMAKE_CURRENT_LIST_DIR}/manifests" _nbl_nsc_default_manifest_root)
+set(_nbl_nsc_default_repo "Devsh-Graphics-Programming/Nabla-Asset-Manifests")
+set(_nbl_nsc_default_tag_file "${_nbl_nsc_default_manifest_root}/${_nbl_nsc_default_channel}.tag")
+nbl_nsc_get_default_toolchain_root(_nbl_nsc_default_toolchain_root)
+nam_get_default_cache_root(_nbl_nsc_default_cache_root)
+
+if(NOT NBL_NSC_MANIFEST_ROOT)
+	set(NBL_NSC_MANIFEST_ROOT "${_nbl_nsc_default_manifest_root}" CACHE PATH "Path to the local nsc manifest root." FORCE)
+endif()
+if(NOT NBL_NSC_REPO)
+	set(NBL_NSC_REPO "${_nbl_nsc_default_repo}" CACHE STRING "GitHub repository used to resolve nsc package payload assets." FORCE)
+endif()
+if(NOT NBL_NSC_TAG_FILE)
+	set(NBL_NSC_TAG_FILE "${_nbl_nsc_default_tag_file}" CACHE FILEPATH "Path to the text file that pins the GitHub release tag for the nsc package payload." FORCE)
+endif()
+if(NOT NBL_NSC_CHANNEL)
+	set(NBL_NSC_CHANNEL "${_nbl_nsc_default_channel}" CACHE STRING "Manifest channel used to resolve the host nsc package payload." FORCE)
+endif()
+if(NOT NBL_NSC_CACHE_ROOT)
+	set(NBL_NSC_CACHE_ROOT "${_nbl_nsc_default_cache_root}" CACHE PATH "Shared NAM cache root used for nsc package payloads." FORCE)
+endif()
+if(NOT NBL_NSC_TOOLCHAIN_ROOT)
+	set(NBL_NSC_TOOLCHAIN_ROOT "${_nbl_nsc_default_toolchain_root}" CACHE PATH "Directory used to materialize the fetched nsc package payload." FORCE)
+endif()
+
+function(nbl_nsc_register_manifest_dependencies MANIFEST_ROOT CHANNEL)
+	file(GLOB_RECURSE _nbl_nsc_manifest_files CONFIGURE_DEPENDS LIST_DIRECTORIES false "${MANIFEST_ROOT}/${CHANNEL}/*.dvc")
+	if(_nbl_nsc_manifest_files)
+		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_nbl_nsc_manifest_files})
+	endif()
+endfunction()
+
+function(nbl_nsc_register_tag_dependency TAG_FILE)
+	if(EXISTS "${TAG_FILE}")
+		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${TAG_FILE}")
+	endif()
+endfunction()
+
+function(nbl_nsc_register_source_package_exports EXECUTABLE_TARGET)
+	export(TARGETS ${EXECUTABLE_TARGET} NAMESPACE Nabla:: FILE "${NBL_ROOT_PATH_BINARY}/NablaNSCExport.cmake")
+
+	if(NOT NBL_ENABLE_CONFIG_INSTALL OR NBL_STATIC_BUILD)
+		return()
+	endif()
+
+	install(EXPORT NablaNSCExportTargets
+		NAMESPACE Nabla::
+		DESTINATION cmake
+		COMPONENT NSCConfig
+	)
+endfunction()
+
+if(NBL_NSC_MODE STREQUAL "PACKAGE")
+	if(NOT COMMAND nam_materialize_channel_now)
+		message(FATAL_ERROR "NBL_NSC_MODE=PACKAGE requires NAM to be available. Ensure cmake/nam is initialized and included from common.cmake.")
+	endif()
+
+	if(NBL_NSC_MANIFEST_ROOT)
+		file(TO_CMAKE_PATH "${NBL_NSC_MANIFEST_ROOT}" _nbl_nsc_manifest_root)
+	else()
+		file(TO_CMAKE_PATH "${CMAKE_CURRENT_LIST_DIR}/manifests" _nbl_nsc_manifest_root)
+	endif()
+
+	if(NBL_NSC_CHANNEL)
+		set(_nbl_nsc_channel "${NBL_NSC_CHANNEL}")
+	else()
+		nbl_nsc_get_default_host_channel(_nbl_nsc_channel)
+	endif()
+
+	nbl_nsc_register_manifest_dependencies("${_nbl_nsc_manifest_root}" "${_nbl_nsc_channel}")
+
+	if(NBL_NSC_TAG_FILE)
+		file(TO_CMAKE_PATH "${NBL_NSC_TAG_FILE}" _nbl_nsc_tag_file)
+	else()
+		set(_nbl_nsc_tag_file "${_nbl_nsc_manifest_root}/${_nbl_nsc_channel}.tag")
+	endif()
+
+	nbl_nsc_register_tag_dependency("${_nbl_nsc_tag_file}")
+
+	if(NBL_NSC_REPO)
+		set(_nbl_nsc_repo "${NBL_NSC_REPO}")
+	else()
+		set(_nbl_nsc_repo "Devsh-Graphics-Programming/Nabla-Asset-Manifests")
+	endif()
+
+	if(NBL_NSC_TAG)
+		set(_nbl_nsc_tag "${NBL_NSC_TAG}")
+	elseif(EXISTS "${_nbl_nsc_tag_file}")
+		file(READ "${_nbl_nsc_tag_file}" _nbl_nsc_tag)
+		string(STRIP "${_nbl_nsc_tag}" _nbl_nsc_tag)
+		if(NOT _nbl_nsc_tag)
+			message(FATAL_ERROR "NSC tag pin file \"${_nbl_nsc_tag_file}\" is empty.")
+		endif()
+	else()
+		set(_nbl_nsc_tag "${_nbl_nsc_channel}")
+	endif()
+
+	if(NBL_NSC_TOOLCHAIN_ROOT)
+		file(TO_CMAKE_PATH "${NBL_NSC_TOOLCHAIN_ROOT}" _nbl_nsc_toolchain_root)
+	else()
+		nbl_nsc_get_default_toolchain_root(_nbl_nsc_toolchain_root)
+	endif()
+
+	if(IS_DIRECTORY "${NBL_NSC_PACKAGE_ROOT}")
+		file(TO_CMAKE_PATH "${NBL_NSC_PACKAGE_ROOT}" _nbl_nsc_package_root)
+	else()
+		set(_nbl_nsc_materialize_args
+			CHANNEL "${_nbl_nsc_channel}"
+			MANIFEST_ROOT "${_nbl_nsc_manifest_root}"
+			REPO "${_nbl_nsc_repo}"
+			TAG "${_nbl_nsc_tag}"
+			DESTINATION_ROOT "${_nbl_nsc_toolchain_root}"
+			OUT_CHANNEL_ROOT _nbl_nsc_package_root
+			FLAT_RELEASE_ASSET_NAMES
+		)
+		if(NBL_NSC_CACHE_ROOT)
+			list(APPEND _nbl_nsc_materialize_args CACHE_ROOT "${NBL_NSC_CACHE_ROOT}")
+		endif()
+		nam_materialize_channel_now(${_nbl_nsc_materialize_args})
+	endif()
+
+	set(_nbl_nsc_package_config_dir "${_nbl_nsc_package_root}/cmake")
+	set(Nabla_DIR "${_nbl_nsc_package_config_dir}" CACHE PATH "Resolved Nabla package config directory for NBL_NSC_MODE=PACKAGE" FORCE)
+
+	find_package(Nabla CONFIG REQUIRED COMPONENTS NSC
+		PATHS
+			"${_nbl_nsc_package_root}"
+			"${_nbl_nsc_package_config_dir}"
+		NO_DEFAULT_PATH
+	)
+
+	if(NOT TARGET Nabla::nsc)
+		message(FATAL_ERROR "Nabla package at \"${_nbl_nsc_package_root}\" does not expose component NSC with target Nabla::nsc.")
+	endif()
+
+	set_property(TARGET Nabla::nsc PROPERTY IMPORTED_GLOBAL TRUE)
+	nabla_add_nsc_ide_target(
+		TARGET nsc
+		MANIFEST_ROOT "${_nbl_nsc_manifest_root}"
+		CHANNEL "${_nbl_nsc_channel}"
+	)
+	set_target_properties(nsc PROPERTIES
+		EXCLUDE_FROM_ALL TRUE
+		PROJECT_LABEL "nsc (package)"
+	)
+
+	if(NBL_ENABLE_CONFIG_INSTALL AND NOT NBL_STATIC_BUILD)
+		install(DIRECTORY "${_nbl_nsc_package_root}/"
+			DESTINATION toolchains/nsc
+			USE_SOURCE_PERMISSIONS
+			COMPONENT NSCExecutables
+		)
+		file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/NablaNSCExportTargets.cmake"
+			"include(\"\${CMAKE_CURRENT_LIST_DIR}/../toolchains/nsc/cmake/NablaNSCExportTargets.cmake\")\n"
+		)
+		install(FILES "${CMAKE_CURRENT_BINARY_DIR}/NablaNSCExportTargets.cmake"
+			DESTINATION cmake
+			COMPONENT NSCConfig
+		)
+	endif()
+
+	return()
+endif()
+
+set(NBL_EXECUTABLE_INSTALL_COMPONENT NSCExecutables)
+set(NBL_EXECUTABLE_INSTALL_EXPORT_SET NablaNSCExportTargets)
 nbl_create_executable_project("" "" "" "")
+unset(NBL_EXECUTABLE_INSTALL_COMPONENT)
+unset(NBL_EXECUTABLE_INSTALL_EXPORT_SET)
+
+add_executable(Nabla::nsc ALIAS ${EXECUTABLE_NAME})
+nbl_nsc_register_source_package_exports(${EXECUTABLE_NAME})
+
+set_property(TARGET ${EXECUTABLE_NAME} APPEND PROPERTY EXPORT_PROPERTIES NBL_NSC_EMBED_BUILTIN_RESOURCES)
+set_target_properties(${EXECUTABLE_NAME} PROPERTIES
+	NBL_NSC_EMBED_BUILTIN_RESOURCES "${NBL_EMBED_BUILTIN_RESOURCES}"
+	INTERFACE_INCLUDE_DIRECTORIES "$<INSTALL_INTERFACE:include>"
+	INTERFACE_LINK_LIBRARIES ""
+	INTERFACE_SOURCES ""
+)
 
 enable_testing()
+
+add_dependencies(${EXECUTABLE_NAME} argparse)
+target_include_directories(${EXECUTABLE_NAME} PRIVATE $<TARGET_PROPERTY:argparse,INTERFACE_INCLUDE_DIRECTORIES>)
 
 set(GODBOLT_BINARY_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/compiler-explorer")
 set(GODBOLT_BINARY_PRETEST_DIRECTORY "${GODBOLT_BINARY_DIRECTORY}/pre-test")
 set(NBL_NSC_COMPILE_DIRECTORY "${GODBOLT_BINARY_PRETEST_DIRECTORY}/.compile/$<CONFIG>")
 set(NBL_NSC_PREINSTALL_DIRECTORY "${GODBOLT_BINARY_PRETEST_DIRECTORY}/.preinstall")
+make_directory("${NBL_NSC_PREINSTALL_DIRECTORY}")
 
 set(NBL_DOCKER_CT_NSC_VOLUME_SOURCE "${GODBOLT_BINARY_DIRECTORY}/install")
+set(NBL_DOCKER_CTX_DIR "${GODBOLT_BINARY_DIRECTORY}/.ctx")
+make_directory("${NBL_DOCKER_CTX_DIR}")
+
+set(NBL_DOCKER_INSTALL_BAT_FILENAME install-production.bat)
+set(NBL_DOCKER_CT_NSC_INSTALL_BAT "${NBL_DOCKER_CT_NSC_VOLUME_SOURCE}/${NBL_DOCKER_INSTALL_BAT_FILENAME}")
 
 add_test(NAME NBL_NSC_INSTALL_RUNTIMES_TEST
 	COMMAND "${CMAKE_COMMAND}" --install . --config $<CONFIG> --prefix "${NBL_NSC_PREINSTALL_DIRECTORY}" --component Runtimes
@@ -16,8 +272,7 @@ add_test(NAME NBL_NSC_INSTALL_RUNTIMES_TEST
 )
 
 add_test(NAME NBL_NSC_INSTALL_EXECUTABLES_TEST
-	COMMAND "${CMAKE_COMMAND}" --install . --config $<CONFIG> --prefix "${NBL_NSC_PREINSTALL_DIRECTORY}" --component Executables
-	WORKING_DIRECTORY "${NBL_ROOT_PATH_BINARY}"
+	COMMAND "${CMAKE_COMMAND}" --install "${NBL_ROOT_PATH_BINARY}" --config $<CONFIG> --prefix "${NBL_NSC_PREINSTALL_DIRECTORY}" --component NSCExecutables
 	COMMAND_EXPAND_LISTS
 )
 
@@ -32,8 +287,19 @@ set(NBL_NSC_COMPILE_COMMAND
 set(NBL_NSC_PREINSTALL_TARGET_EXE_DIRECTORY "${NBL_NSC_PREINSTALL_DIRECTORY}/${NBL_PACKAGE_RUNTIME_EXE_DIR_PATH}")
 set(NBL_NSC_PREINSTALL_TARGET_EXE_FILENAME $<TARGET_FILE_NAME:${EXECUTABLE_NAME}>)
 set(NBL_NSC_PREINSTALL_TARGET_EXE_FILEPATH "${NBL_NSC_PREINSTALL_TARGET_EXE_DIRECTORY}/${NBL_NSC_PREINSTALL_TARGET_EXE_FILENAME}")
+set(NBL_NSC_PREINSTALL_TARGET_PDB_FILENAME $<TARGET_PDB_FILE_NAME:${EXECUTABLE_NAME}>)
+set(NBL_NSC_PREINSTALL_TARGET_PDB_FILEPATH "${NBL_NSC_PREINSTALL_TARGET_EXE_DIRECTORY}/${NBL_NSC_PREINSTALL_TARGET_PDB_FILENAME}")
 set(NBL_NSC_BUILD_INFO_FILENAME build-info.json)
 set(NBL_NSC_PREINSTALL_TARGET_BUILD_INFO "${NBL_NSC_PREINSTALL_TARGET_EXE_DIRECTORY}/${NBL_NSC_BUILD_INFO_FILENAME}")
+
+add_test(NAME NBL_NSC_INSTALL_EXECUTABLES_PDB_TEST
+	COMMAND "${CMAKE_COMMAND}"
+		-DNBL_CONFIG=$<CONFIG>
+		-DNBL_PDB_FILEPATH=${NBL_NSC_PREINSTALL_TARGET_PDB_FILEPATH}
+		-P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyInstalledExecutablePdb.cmake"
+	COMMAND_EXPAND_LISTS
+)
+set_tests_properties(NBL_NSC_INSTALL_EXECUTABLES_PDB_TEST PROPERTIES DEPENDS NBL_NSC_INSTALL_EXECUTABLES_TEST)
 
 add_test(NAME NBL_NSC_COMPILE_AT_EXE_CWD_TEST
 	COMMAND "${NBL_NSC_PREINSTALL_TARGET_EXE_FILENAME}" ${NBL_NSC_COMPILE_COMMAND}
@@ -52,325 +318,313 @@ add_test(NAME NBL_NSC_DUMP_BUILD_INFO_TEST
   COMMAND_EXPAND_LISTS
 )
 
-option(NBL_ENABLE_DOCKER_INTEGRATION "" OFF)
+add_test(NAME NBL_NSC_SELF_TEST_UNMOUNT_BUILTINS
+	COMMAND "${NBL_NSC_PREINSTALL_TARGET_EXE_FILEPATH}"
+		--self-test-unmount-builtins
+	WORKING_DIRECTORY "${NBL_NSC_PREINSTALL_TARGET_EXE_DIRECTORY}"
+	COMMAND_EXPAND_LISTS
+)
 
 if(NBL_ENABLE_DOCKER_INTEGRATION)
 
-find_program(DOCKER_EXE
-	NAMES docker
-	REQUIRED
-)
+find_program(DOCKER_EXE NAMES docker REQUIRED)
+set(BASE_IMAGE ghcr.io/devsh-graphics-programming/compiler-explorer-docker:nano-2022)
+set(CORE_IMAGE mcr.microsoft.com/windows/servercore:ltsc2022)
 
-find_program(SPIRV_DIS_EXE
-	NAMES spirv-dis
-	HINTS "$ENV{VULKAN_SDK_INSTALL_DIRECTORY}/Bin"
-  HINTS "$ENV{VK_SDK_PATH}/Bin"
-  HINTS "$ENV{VULKAN_SDK}/Bin"
-	REQUIRED
-)
+function(PROMOTE_PROCESS_ISOLATION BASE VAR)
+    set(${VAR} True)
+    
+    macro(INSPECT IMAGE)
+      execute_process(COMMAND "${DOCKER_EXE}" inspect --format={{.OsVersion}} ${IMAGE} 
+        RESULT_VARIABLE INSPECTION_OK 
+        OUTPUT_VARIABLE TARGET_KERNEL 
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+      )
+    endmacro()
 
-cmake_path(GET Vulkan_INCLUDE_DIR PARENT_PATH VULKAN_SDK_INSTALL_DIRECTORY)
-get_filename_component(VULKAN_SDK_VERSION "${VULKAN_SDK_INSTALL_DIRECTORY}" NAME)
+    macro(TO_PROCESS IMAGE TARGET_KERNEL)
+      execute_process(COMMAND "${DOCKER_EXE}" run --rm --isolation process --entrypoint cmd ${BASE} /K 
+        RESULT_VARIABLE PROCESS_ISOLATION_OK 
+        OUTPUT_QUIET ERROR_QUIET
+      )
 
-if(NOT EXISTS "${VULKAN_SDK_INSTALL_DIRECTORY}")
-  message(FATAL_ERROR "Internal error, VULKAN_SDK_INSTALL_DIRECTORY doesn't exist")
-endif()
+      if(${PROCESS_ISOLATION_OK} EQUAL 0)
+          message(STATUS "Promoting \"${IMAGE}\" [${TARGET_KERNEL}] to process isolation")
+      else()
+          set(${VAR} False)
+          message(STATUS "Cannot promote \"${IMAGE}\" [${TARGET_KERNEL}] to process isolation, requires falling back to HyperV. Please update your docker host OS.")
+      endif()
+    endmacro()
 
-find_program(CTEST_EXE
-	NAMES ctest
-	REQUIRED
-)
+    INSPECT(${BASE})
 
-set(NBL_DOCKER_NSC_COMPILER_CONFIG_OUTPUT "${NBL_DOCKER_CT_NSC_VOLUME_SOURCE}/hlsl.local.properties.cmake")
+    if(${INSPECTION_OK} EQUAL 0)
+      TO_PROCESS(${BASE} ${TARGET_KERNEL})
+    else()
+      message(STATUS "\"${BASE}\" not found in local registry, pulling...")
+      execute_process(COMMAND "${DOCKER_EXE}" pull ${BASE})
 
-set(NBL_DOCKER_CT_NSC_VOLUME_TARGET "C:\\\\nsc\\\\install")
-string(GENEX_STRIP "${NBL_PACKAGE_RUNTIME_EXE_DIR_PATH}" NBL_RELATIVE_ENTRY)
-set(NSC_RELEASE_BUILD_INFO "${NBL_NSC_PREINSTALL_DIRECTORY}/${NBL_RELATIVE_ENTRY}/${NBL_NSC_BUILD_INFO_FILENAME}")
-set(NSC_RELWITHDEBINFO_BUILD_INFO "${NBL_NSC_PREINSTALL_DIRECTORY}/relwithdebinfo/${NBL_RELATIVE_ENTRY}/${NBL_NSC_BUILD_INFO_FILENAME}")
-set(NSC_DEBUG_BUILD_INFO "${NBL_NSC_PREINSTALL_DIRECTORY}/debug/${NBL_RELATIVE_ENTRY}/${NBL_NSC_BUILD_INFO_FILENAME}")
-cmake_path(NATIVE_PATH NSC_RELEASE_BUILD_INFO NORMALIZE NSC_RELEASE_BUILD_INFO)
-cmake_path(NATIVE_PATH NSC_RELWITHDEBINFO_BUILD_INFO NORMALIZE NSC_RELWITHDEBINFO_BUILD_INFO)
-cmake_path(NATIVE_PATH NSC_DEBUG_BUILD_INFO NORMALIZE NSC_DEBUG_BUILD_INFO)
+      INSPECT(${BASE})
+      TO_PROCESS(${BASE} ${TARGET_KERNEL})
+    endif()
 
-set(NBL_INSTALL_DIRECTORY "${NBL_DOCKER_CT_NSC_VOLUME_TARGET}")
-cmake_path(NATIVE_PATH NBL_DOCKER_CT_NSC_VOLUME_TARGET NORMALIZE NBL_DOCKER_CT_NSC_VOLUME_TARGET)
-
-set(NBL_BUILD_INFO_POSTPROCESS_COMMAND
-  "${CMAKE_COMMAND}"
-  "-DNBL_EXECUTABLE_PATH=${NBL_NSC_PREINSTALL_TARGET_EXE_FILEPATH}"
-  "-DNBL_BUILD_INFO=${NBL_NSC_PREINSTALL_TARGET_BUILD_INFO}"
-  "-DNBL_OUTPUT_FILE=${NBL_NSC_PREINSTALL_TARGET_BUILD_INFO}"
-  "-DNBL_OUTPUT_EXE_OVERRIDE=$<PATH:NORMAL_PATH,${NBL_DOCKER_CT_NSC_VOLUME_TARGET}/${NBL_PACKAGE_RUNTIME_EXE_DIR_PATH}/${NBL_NSC_PREINSTALL_TARGET_EXE_FILENAME}>" # as in CT, it's *not* host exe location!
-  -P "${NBL_ROOT_PATH}/cmake/scripts/nbl/nablaBuildInfo.cmake"
-)
-
-cmake_path(GET SPIRV_DIS_EXE PARENT_PATH VULKAN_SDK_BIN_DIRECTORY)
-cmake_path(NATIVE_PATH VULKAN_SDK_BIN_DIRECTORY NORMALIZE VULKAN_SDK_BIN_DIRECTORY)
-cmake_path(GET SPIRV_DIS_EXE FILENAME SPIRV_DIS_EXE)
-set(CT_SPIRV_DIS_EXE "C:\\vulkan\\${VULKAN_SDK_VERSION}\\bin\\${SPIRV_DIS_EXE}")
-cmake_path(NATIVE_PATH CT_SPIRV_DIS_EXE NORMALIZE CT_SPIRV_DIS_EXE)
-
-set(NBL_CE_GENERATE_CONFIG_COMMAND
-  "${CMAKE_COMMAND}"
-  "-DSPIRV_DIS_EXE=${CT_SPIRV_DIS_EXE}"
-  "-DNSC_RELEASE_BUILD_INFO=${NSC_RELEASE_BUILD_INFO}"
-  "-DNSC_RELWITHDEBINFO_BUILD_INFO=${NSC_RELWITHDEBINFO_BUILD_INFO}"
-  "-DNSC_DEBUG_BUILD_INFO=${NSC_DEBUG_BUILD_INFO}"
-  "-DOUTPUT_CONFIG_FILE=${NBL_DOCKER_NSC_COMPILER_CONFIG_OUTPUT}"
-  -P "${CMAKE_CURRENT_SOURCE_DIR}/ce-generate-config.cmake"
-)
-
-set(NBL_DOCKER_CE_COMPOSE_BASE "${NBL_ROOT_PATH}/docker/compiler-explorer/compose.yml")
-cmake_path(NATIVE_PATH NBL_DOCKER_CE_COMPOSE_BASE NORMALIZE NBL_DOCKER_CE_COMPOSE_BASE)
-set(NBL_DOCKER_CE_COMPOSE_TARGET "${GODBOLT_BINARY_DIRECTORY}/compose.yml")
-
-include(InstallRequiredSystemLibraries)
-
-string(REPLACE "v" "VC" TARGET_DCRT ${CMAKE_VS_PLATFORM_TOOLSET})
-set(DEBUG_CRT_RELATIVE debug_nonredist/x64/Microsoft.${TARGET_DCRT}.DebugCRT)
-set(DEBUG_CRT_DIRECTORY_SOURCE "${MSVC_REDIST_DIR}/${DEBUG_CRT_RELATIVE}")
-cmake_path(NATIVE_PATH MSVC_REDIST_DIR NORMALIZE NBL_REDIST_DIR)
-
-if(NOT EXISTS "${DEBUG_CRT_DIRECTORY_SOURCE}")
-  message(FATAL_ERROR "DEBUG_CRT_DIRECTORY_SOURCE = \"${DEBUG_CRT_DIRECTORY_SOURCE}\" doesn't exist!")
-endif()
-
-set(DEBUG_CRT_DIRECTORY_TARGET "${NBL_DOCKER_CT_NSC_VOLUME_SOURCE}/.nonredist")
-file(MAKE_DIRECTORY "${DEBUG_CRT_DIRECTORY_TARGET}")
-file(GLOB CRT_FILES "${DEBUG_CRT_DIRECTORY_SOURCE}/*")
-
-find_file(UCRTBASED_DLL_PATH
-    NAMES ucrtbased.dll
-    REQUIRED
-)
-
-# TODO: (***) ---> THIS GOES TO <NBL_ROOT_DIR>/docker to CMakeLists.txt file!
-
-set(BASE_IMAGE mcr.microsoft.com/windows/servercore:ltsc2022-amd64) # NOTE: HARDCODED CURRENTLY
-
-string(TOLOWER "dcr.devsh.eu/nabla/cmake-host-dev-env/${CMAKE_SYSTEM_NAME}/package/vulkan:latest" DOCKER_VULKAN_TAG)
-string(TOLOWER "dcr.devsh.eu/nabla/cmake-host-dev-env/${CMAKE_SYSTEM_NAME}/toolset/redist/${CMAKE_CXX_COMPILER_ID}/crt:latest" DOCKER_CRT_TAG)
-string(TOLOWER "dcr.devsh.eu/nabla/cmake-host-dev-env/${CMAKE_SYSTEM_NAME}/build/${CMAKE_CXX_COMPILER_ID}/devel-compiler-explorer-nsc:latest" DOCKER_DEVEL_TAG)
-
-cmake_path(NATIVE_PATH MSVC_REDIST_DIR NORMALIZE TOOLSET_REDIST_PATH)
-get_filename_component(REDIST_CRT_TOOLSET_VERSION "${TOOLSET_REDIST_PATH}" NAME)
-
-function(GEN_DOCKER_CONTENT _CTX_ _OUTPUT_DIRECTORY_ _EXTRA_DOCKERFILE_CONTENT_ _DOCKER_IGNORE_CONTENT_ _S_NAME_ _CT_NAME_ _IMAGE_NAME_ _WITH_BUILD_) 
-
-set(_OUTPUT_D_PATH_ "${_OUTPUT_DIRECTORY_}/Dockerfile")
-set(_OUTPUT_C_PATH_ "${_OUTPUT_DIRECTORY_}/compose.yml")
-
-string(CONFIGURE "${_EXTRA_DOCKERFILE_CONTENT_}" _EXTRA_DOCKERFILE_CONTENT_EVAL_ @ONLY)
-string(CONFIGURE "${_DOCKER_IGNORE_CONTENT_}" _DOCKER_IGNORE_CONTENT_EVAL_ @ONLY)
-
-string(APPEND DOCKER_CONTENT
-[=[
-# escape=`
-
-ARG BASE_IMAGE=@BASE_IMAGE@
-FROM ${BASE_IMAGE}
-SHELL ["cmd", "/S", "/C"]
-@_EXTRA_DOCKERFILE_CONTENT_EVAL_@
-]=]
-)
-
-string(CONFIGURE "${DOCKER_CONTENT}" DOCKER_CONTENT @ONLY)
-file(WRITE "${_OUTPUT_D_PATH_}" "${DOCKER_CONTENT}")
-
-set(_CTX_TARGET_ "${_OUTPUT_DIRECTORY_}/.ctx")
-
-if("${_CTX_}" STREQUAL "")
-
-else()
-  if(NOT EXISTS "${_CTX_}")
-    message(FATAL_ERROR "Invalid source context directory doesn't exist! _CTX_: \"${_CTX_}\"")
-  endif()
-
-  file(COPY "${_CTX_}" DESTINATION "${_CTX_TARGET_}")
-endif()
-
-set(_OUTPUT_I_PATH_ "${_CTX_TARGET_}/.dockerignore")
-
-string(APPEND COMPOSE_CONTENT
-[=[
-services:
-  @_S_NAME_@:
-    build:
-      context: ./.ctx
-      dockerfile: "@_OUTPUT_D_PATH_@"
-    image: @_IMAGE_NAME_@
-    container_name: @_CT_NAME_@
-    networks:
-      docker_default:
-
-networks:
-  docker_default:
-    external: true
-]=]
-)
-
-string(CONFIGURE "${COMPOSE_CONTENT}" COMPOSE_CONTENT @ONLY)
-file(WRITE "${_OUTPUT_C_PATH_}" "${COMPOSE_CONTENT}")
-file(WRITE "${_OUTPUT_I_PATH_}" "${_DOCKER_IGNORE_CONTENT_EVAL_}")
-
-if(_WITH_BUILD_)
-  execute_process(COMMAND "${DOCKER_EXE}" compose -f "${_OUTPUT_C_PATH_}" build)
-endif()
+    set(${VAR} ${${VAR}} PARENT_SCOPE)
 endfunction()
 
-# Vulkan
-set(OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/docker/vulkan")
-set(CT_VULKAN_TARGET vulkan)
-GEN_DOCKER_CONTENT("${VULKAN_SDK_INSTALL_DIRECTORY}" "${OUTPUT_DIRECTORY}"
-[=[
-COPY ./ "@CT_VULKAN_TARGET@"
+PROMOTE_PROCESS_ISOLATION(${BASE_IMAGE} USE_PROCESS_ISOLATION)
 
-ENV VULKAN_SDK="C:/@CT_VULKAN_TARGET@"
-ENV VULKAN_SDK_VERSION="@VULKAN_SDK_VERSION@"
-LABEL VULKAN_SDK="C:/@CT_VULKAN_TARGET@"
-LABEL VULKAN_SDK_VERSION="@VULKAN_SDK_VERSION@"
-]=]
-[=[
-*
-!@VULKAN_SDK_VERSION@/Bin/*.dll
-!@VULKAN_SDK_VERSION@/Bin/*spirv*.exe
-]=]
-nabla-dev-env-vulkan 
-nabla.dev.env.vulkan
-${DOCKER_VULKAN_TAG}
-ON
+if(NOT USE_PROCESS_ISOLATION)
+  # NOTE: we would need to use GET_RUNTIME_DEPENDENCIES which uses objdump
+  # https://cmake.org/cmake/help/latest/command/file.html#get-runtime-dependencies
+  # to collect *all* missing deps and copy (FROM at least server core) to destination nano
+  # image, it will fail currently if we fully isolate it with VM due to lack of certain DLLs
+  # BUT it means violating EULA, hence we are not going to support it, also (**)
+  message(FATAL_ERROR "HyperV is NOT supported! Update your OS!")
+endif()
+
+function(GET_LABEL BASE_IMAGE LABEL VAR)
+    set(FORMAT "{{ index .Config.Labels \"${LABEL}\" }}")
+    execute_process(COMMAND ${DOCKER_EXE} inspect --format=${FORMAT} ${BASE_IMAGE}
+        OUTPUT_VARIABLE OUT
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_VARIABLE ERR
+        RESULT_VARIABLE RES
+    )
+
+    if(NOT RES EQUAL 0)
+      message(WARNING "Could not get \"${LABEL}\" label from \"${BASE_IMAGE}\" image, it doesn't exist!")
+    endif()
+
+    set(${VAR} "${OUT}" PARENT_SCOPE)
+endfunction()
+
+GET_LABEL(${BASE_IMAGE} org.opencontainers.image.title ORG_LABEL_TITLE)
+GET_LABEL(${BASE_IMAGE} org.opencontainers.image.source ORG_LABEL_SOURCE)
+GET_LABEL(${BASE_IMAGE} org.opencontainers.image.description ORG_LABEL_DESCRIPTION)
+
+find_program(CTEST_EXE NAMES ctest REQUIRED)
+find_file(DXIL_DLL NAMES dxil.dll HINTS "$ENV{CMAKE_WINDOWS_KITS_10_DIR}/Redist/D3D/x64" "C:/Program Files (x86)/Windows Kits/10/Redist/D3D/x64" REQUIRED)
+
+set(ICU_GLOBALIZATION_DIR C:\\Windows\\Globalization\\ICU)
+find_file(UCRTBASED_DLL NAMES ucrtbased.dll HINTS ${UCRTBASED_DLL_DIR} REQUIRED)
+
+find_program(SPIRV_DIS_EXE NAMES spirv-dis HINTS "${VULKAN_SDK}/Bin" REQUIRED)
+cmake_path(GET SPIRV_DIS_EXE PARENT_PATH SPIRV_DIS_DIR)
+cmake_path(NATIVE_PATH SPIRV_DIS_DIR NORMALIZE SPIRV_DIS_DIR)
+
+if(MSVC_REDIST_BASE) # fallback to our toolset
+  set(MSVC_REDIST_DIR "${MSVC_REDIST_BASE}")
+else()
+  include(InstallRequiredSystemLibraries)
+  if(NOT MSVC_REDIST_DIR)
+    message(FATAL_ERROR "Could not find MSVC_REDIST_DIR, define yourself!")
+  endif()
+endif()
+
+cmake_path(NATIVE_PATH MSVC_REDIST_DIR NORMALIZE TOOLSET_REDIST_PATH)
+
+file(GLOB_RECURSE VC_MODULES LIST_DIRECTORIES false
+  "${TOOLSET_REDIST_PATH}/x64/*.CRT/*.dll"
+  "${TOOLSET_REDIST_PATH}/debug_nonredist/x64/*.DebugCRT/*.dll"
 )
 
-# CRT
-set(OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/docker/crt")
-set(CT_TOOLSET_REDIST_TARGET toolset_redist)
-make_directory("${OUTPUT_DIRECTORY}/.ctx")
-file(COPY "${UCRTBASED_DLL_PATH}" DESTINATION "${OUTPUT_DIRECTORY}/.ctx")
-GEN_DOCKER_CONTENT("${TOOLSET_REDIST_PATH}" "${OUTPUT_DIRECTORY}"
-[=[
-COPY ./ "/@CT_TOOLSET_REDIST_TARGET@"
+if(NOT VC_MODULES)
+  message(FATAL_ERROR "Failed to GLOB for VC Redist modules!")
+endif()
 
-ENV REDIST_CRT_TOOLSET_VERSION="@REDIST_CRT_TOOLSET_VERSION@"
-ENV TOOLSET_REDIST_PATH="C:/@CT_TOOLSET_REDIST_TARGET@"
-LABEL REDIST_CRT_TOOLSET_VERSION="@REDIST_CRT_TOOLSET_VERSION@"
-LABEL TOOLSET_REDIST_PATH="C:/@CT_TOOLSET_REDIST_TARGET@"
-]=]
-[=[
-*
-!ucrtbased.dll
-!@REDIST_CRT_TOOLSET_VERSION@/vc_redist.x64.exe
-!@REDIST_CRT_TOOLSET_VERSION@/@DEBUG_CRT_RELATIVE@/*.dll
-]=]
-nabla-dev-env-crt 
-nabla.dev.env.crt
-${DOCKER_CRT_TAG}
-ON
+make_directory("${NBL_DOCKER_CTX_DIR}/Runtimes")
+make_directory("${NBL_DOCKER_CTX_DIR}/Nabla")
+execute_process(
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${DXIL_DLL}" "${NBL_DOCKER_CTX_DIR}/Runtimes"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${UCRTBASED_DLL}" "${NBL_DOCKER_CTX_DIR}/Runtimes"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SPIRV_DIS_EXE}" "${NBL_DOCKER_CTX_DIR}/Runtimes"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${VC_MODULES} "${NBL_DOCKER_CTX_DIR}/Runtimes"
 )
 
-# Devel, combined
-set(BASE_IMAGE dcr.devsh.eu/compiler-explorer)
+set(CT_RUNTIMES C:/runtimes)
+cmake_path(NATIVE_PATH CT_RUNTIMES NORMALIZE CT_RUNTIMES)
 
-# NOTE to self: could be all done with single docker file & compose file but buildkit works bad with windows driver, yet need to wait for stuff to be implemented
-set(OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/docker/devel")
-set(CT_REDIST_DIR "${CT_TOOLSET_REDIST_TARGET}/${REDIST_CRT_TOOLSET_VERSION}")
-set(CT_NONREDIST_CTR_DIR "${CT_REDIST_DIR}/${DEBUG_CRT_RELATIVE}")
-cmake_path(NATIVE_PATH CT_REDIST_DIR NORMALIZE CT_REDIST_DIR)
-cmake_path(NATIVE_PATH CT_NONREDIST_CTR_DIR NORMALIZE CT_NONREDIST_CTR_DIR)
-set(DEVEL_DOCKERFILE "${OUTPUT_DIRECTORY}/Dockerfile")
+set(NBL_DOCKER_CT_NSC_VOLUME_TARGET "${CT_RUNTIMES}/Nabla")
+cmake_path(NATIVE_PATH NBL_DOCKER_CT_NSC_VOLUME_SOURCE NORMALIZE NBL_DOCKER_CT_NSC_VOLUME_SOURCE)
+cmake_path(NATIVE_PATH NBL_DOCKER_CT_NSC_VOLUME_TARGET NORMALIZE NBL_DOCKER_CT_NSC_VOLUME_TARGET)
+cmake_path(NATIVE_PATH NBL_NSC_PREINSTALL_DIRECTORY NORMALIZE NBL_NSC_PREINSTALL_DIRECTORY)
 
-GEN_DOCKER_CONTENT("" "${OUTPUT_DIRECTORY}"
-[=[
+string(CONFIGURE [=[
+# syntax=docker/dockerfile:1
+# escape=`
 
-COPY --from=@DOCKER_VULKAN_TAG@ /@CT_VULKAN_TARGET@ /@CT_VULKAN_TARGET@
-COPY --from=@DOCKER_CRT_TAG@ /@CT_TOOLSET_REDIST_TARGET@ /@CT_TOOLSET_REDIST_TARGET@
+# ---------------- COMPRESS STEP ----------------
+FROM @BASE_IMAGE@ as compress
 
-RUN .\@CT_REDIST_DIR@\vc_redist.x64.exe /quiet /install 
-RUN xcopy .\@CT_NONREDIST_CTR_DIR@\*.dll %SystemRoot%\System32 /Y
-RUN xcopy .\@CT_TOOLSET_REDIST_TARGET@\ucrtbased.dll %SystemRoot%\System32 /Y
+COPY --link Runtimes/ C:/pack/Windows/System32/
+COPY --link Nabla/ C:/pack/runtimes/Nabla/
 
-]=]
-[=[
+ARG IMPL_COMPRESSION_OPTIONS=-T0
+ARG IMPL_COMPRESSION_LEVEL=3
 
-]=]
-nabla-dev-env-nsc 
-nabla.dev.env.nsc
-${DOCKER_DEVEL_TAG}
-OFF
+WORKDIR C:\pack
+RUN `
+tar -cf - Windows | zstd %IMPL_COMPRESSION_OPTIONS% -%IMPL_COMPRESSION_LEVEL% -o windows-artifacts.tar.zst && `
+tar -cf - runtimes | zstd %IMPL_COMPRESSION_OPTIONS% -%IMPL_COMPRESSION_LEVEL% -o nabla-artifacts.tar.zst
+
+# ---------------- FINAL IMAGE ----------------
+FROM @BASE_IMAGE@
+
+COPY --link --from=compress ["C:/pack/windows-artifacts.tar.zst", "C:/pack/"]
+COPY --link --from=compress ["C:/pack/nabla-artifacts.tar.zst", "C:/pack/"]
+COPY hlsl.local.properties.cmake C:/Compiler-Explorer/etc/config/hlsl.local.properties
+
+ENV NBL_INSTALL_DIRECTORY=@NBL_DOCKER_CT_NSC_VOLUME_TARGET@ `
+NBL_EXPLICIT_MODULE_LOAD_LOG=ON
+
+WORKDIR C:/Compiler-Explorer
+ENTRYPOINT [ `
+  "C:\\unpack.bat", "&&", `
+  "copy", "C:\\mount\\Windows\\System32\\icu.dll", "C:\\Windows\\System32\\icu.dll", "&&", `
+  "node", "--no-warnings", "--no-deprecation", "--import=tsx", "./app.js", "--language", "hlsl" `
+]
+
+LABEL org.opencontainers.image.title="[Nabla Shader Compiler (NSC)]: @ORG_LABEL_TITLE@"
+LABEL org.opencontainers.image.source=https://github.com/Devsh-Graphics-Programming/Nabla
+LABEL org.opencontainers.image.description="[Nabla Shader Compiler (NSC)]: @ORG_LABEL_DESCRIPTION@"
+
+]=] INSTRUCTIONS @ONLY)
+
+set(DOCKERFILE "${NBL_DOCKER_CTX_DIR}/Dockerfile")
+file(WRITE "${DOCKERFILE}" "${INSTRUCTIONS}")
+
+if(DEFINED ENV{NSC_IMAGE_NAME})
+  set(NSC_IMAGE_NAME "$ENV{NSC_IMAGE_NAME}")
+else()
+  set(NSC_IMAGE_NAME nano/godbolt/nsc)
+endif()
+
+set(NBL_DOCKER_NSC_COMPILER_CONFIG_OUTPUT "${NBL_DOCKER_CTX_DIR}/hlsl.local.properties.cmake")
+string(GENEX_STRIP "${NBL_PACKAGE_RUNTIME_EXE_DIR_PATH}" NBL_RELATIVE_ENTRY)
+set(OUTPUT_CONFIG_FILE $<PATH:NORMAL_PATH,${NBL_DOCKER_NSC_COMPILER_CONFIG_OUTPUT}>)
+
+set(ICU_DIR C:\\Windows\\Globalization\\ICU)
+set(ICU_DLL C:\\Windows\\System32\\icu.dll)
+if(NOT EXISTS ${ICU_DIR} OR NOT EXISTS ${ICU_DLL})
+  # fallback for CI purposes, NOTE: we do NOT distribute those in final image as we have host runner requirements (**)
+  message(STATUS "\"${ICU_DIR}\" or \"${ICU_DLL}\ not found, fallback: copying them to the runner from \"${CORE_IMAGE}\"")
+  execute_process(COMMAND "${DOCKER_EXE}" rm -f nano-orphan RESULT_VARIABLE res)
+  execute_process(COMMAND "${DOCKER_EXE}" run -di --isolation process --name nano-orphan --entrypoint cmd ${CORE_IMAGE} COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND "${DOCKER_EXE}" cp nano-orphan:${ICU_DIR} ${ICU_DIR} COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND "${DOCKER_EXE}" cp nano-orphan:${ICU_DLL} ${ICU_DLL} COMMAND_ERROR_IS_FATAL ANY)
+  message(STATUS "Fallback completed, runner patched!")
+endif()
+
+set(ORPHAN nsc-orphan)
+
+if(NOT DEFINED NBL_CE_PUBLISH_PORT)
+  set(NBL_CE_PUBLISH_PORT 80)
+endif()
+
+if(NBL_DOCKER_DIND_BUILD)
+  set(NBL_CE_URL http://${ORPHAN}:${NBL_CE_PUBLISH_PORT})
+else()
+  set(NBL_CE_URL http://localhost:${NBL_CE_PUBLISH_PORT})
+endif()
+
+set(NBL_CE_HEALTHY_CHECK_PY "${NBL_ROOT_PATH}/docker/compiler-explorer/ce_healthy_check.py")
+set(NBL_CE_ENDPOINT_PY "${NBL_ROOT_PATH}/docker/compiler-explorer/endpoint.py")
+set(NBL_NSC_BASIC_HLSL_JPAYLOAD "${CMAKE_CURRENT_SOURCE_DIR}/docker/godbolt/hlsl-basic-compile-payload.json")
+
+# to avoid "too long input" errors we proxy build instructions to CMake script and write it to build directory
+string(CONFIGURE [=[
+message(STATUS "Killing remaining NSC orphans")
+execute_process(COMMAND "@DOCKER_EXE@" 
+  rm -f "@ORPHAN@" 
+  RESULT_VARIABLE res
 )
 
-# <---(***)
-
-set(NABLA_DEV_ENV_CT_NAME dev.nabla.env.${CMAKE_SYSTEM_NAME}.${CMAKE_CXX_COMPILER_ID}.base)
-string(TOLOWER "${NABLA_DEV_ENV_CT_NAME}" NABLA_DEV_ENV_CT_NAME)
-
-set(COMPOSE_NSC_DEV_SERVICE compiler-explorer-nsc-dev)
-string(TOLOWER "dcr.devsh.eu/nabla/cmake-host-dev-env/${CMAKE_SYSTEM_NAME}/build/${CMAKE_CXX_COMPILER_ID}/compiler-explorer-nsc:latest" COMPOSE_NSC_DEV_IMAGE)
-
-string(APPEND COMPOSE_CONTENT
-[=[
-services:
-  @COMPOSE_NSC_DEV_SERVICE@:
-    container_name: dev.ce.nsc.dev
-    extends:
-        file: @NBL_DOCKER_CE_COMPOSE_BASE@
-        service: compiler-explorer
-    build:
-      context: ./.ctx
-      dockerfile: @DEVEL_DOCKERFILE@
-    image: @COMPOSE_NSC_DEV_IMAGE@
-    environment:
-      NBL_INSTALL_DIRECTORY: "@NBL_INSTALL_DIRECTORY@"
-      NBL_EXPLICIT_MODULE_LOAD_LOG: "ON"
-    entrypoint:
-      - "cmd"
-      - "/c"
-      - >
-        copy C:\\nsc\\install\\hlsl.local.properties.cmake %GIT_GODBOLT_REPOSITORY_PATH%\\etc\\config\\hlsl.local.properties
-        && npm --prefix %GIT_GODBOLT_REPOSITORY_PATH% run dev -- --language hlsl
-    volumes:
-      - type: bind
-        source: .\install
-        target: @NBL_DOCKER_CT_NSC_VOLUME_TARGET@
-        read_only: true
-
-networks:
-  docker_default:
-    external: true
-]=]
+message(STATUS "Executing CTests")
+execute_process(COMMAND "@CTEST_EXE@" 
+  -C "$<CONFIG>" --stop-on-failure --output-on-failure
+  WORKING_DIRECTORY "@CMAKE_CURRENT_BINARY_DIR@"
+  COMMAND_ERROR_IS_FATAL ANY
 )
 
-string(CONFIGURE "${COMPOSE_CONTENT}" COMPOSE_CONTENT @ONLY)
-file(WRITE "${NBL_DOCKER_CE_COMPOSE_TARGET}" "${COMPOSE_CONTENT}")
-make_directory("${GODBOLT_BINARY_DIRECTORY}/.ctx")
-
-execute_process(COMMAND "${DOCKER_EXE}" compose -f "${NBL_DOCKER_CE_COMPOSE_BASE}" build)
-execute_process(COMMAND "${DOCKER_EXE}" compose -f "${NBL_DOCKER_CE_COMPOSE_TARGET}" build)
-
-add_custom_target(run-compiler-explorer
-    COMMAND "${CMAKE_COMMAND}" -E cmake_echo_color --blue "Performing Pre-Test..."
-    COMMAND "${CTEST_EXE}" -C $<CONFIG> --stop-on-failure
-    COMMAND ${NBL_BUILD_INFO_POSTPROCESS_COMMAND}
-    COMMAND "${DOCKER_EXE}" compose -f "${NBL_DOCKER_CE_COMPOSE_TARGET}" stop ${COMPOSE_NSC_DEV_SERVICE}
-    COMMAND ${NBL_CE_GENERATE_CONFIG_COMMAND}
-    COMMAND "${CMAKE_COMMAND}" -E cmake_echo_color --green "OK! Performing executables hot-swap..."
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${NBL_NSC_PREINSTALL_DIRECTORY}" "${NBL_DOCKER_CT_NSC_VOLUME_SOURCE}"
-    COMMAND "${DOCKER_EXE}" compose -f "${NBL_DOCKER_CE_COMPOSE_TARGET}" up -d ${COMPOSE_NSC_DEV_SERVICE}
-    COMMAND "${CMAKE_COMMAND}" -E cmake_echo_color --blue "Checking health of Compiler Explorer service..."
-    COMMAND "${_Python3_EXECUTABLE}" "${NBL_ROOT_PATH}/docker/compiler-explorer/ce_healthy_check.py" --url http://localhost:80 --interval 10 --ticks 25
-    COMMAND ${CMAKE_COMMAND} -E cmake_echo_color --green "Compiler Explorer is running, type \"localhost\" in your browser!"
-    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
-    VERBATIM 
-    USES_TERMINAL
+message(STATUS "Generating NSC build info")
+execute_process(COMMAND "@CMAKE_COMMAND@"
+  "-DNBL_EXECUTABLE_PATH=@NBL_NSC_PREINSTALL_TARGET_EXE_FILEPATH@"
+  "-DNBL_BUILD_INFO=@NBL_NSC_PREINSTALL_TARGET_BUILD_INFO@"
+  "-DNBL_OUTPUT_FILE=@NBL_NSC_PREINSTALL_TARGET_BUILD_INFO@"
+  "-DNBL_OUTPUT_EXE_OVERRIDE=$<PATH:NORMAL_PATH,@NBL_DOCKER_CT_NSC_VOLUME_TARGET@/@NBL_PACKAGE_RUNTIME_EXE_DIR_PATH@/@NBL_NSC_PREINSTALL_TARGET_EXE_FILENAME@>"
+  -P "@NBL_ROOT_PATH@/cmake/scripts/nbl/nablaBuildInfo.cmake"
+  COMMAND_ERROR_IS_FATAL ANY
 )
 
-add_custom_target(is-compiler-explorer-running
-    COMMAND "${_Python3_EXECUTABLE}" "${NBL_ROOT_PATH}/docker/compiler-explorer/ce_healthy_check.py" --url http://localhost:80 --ticks 1
+message(STATUS "Generating NSC godbolt config")
+execute_process(COMMAND "@CMAKE_COMMAND@"
+  "-DSPIRV_DIS_EXE=spirv-dis.exe"
+  "-DNSC_RELEASE_BUILD_INFO=$<PATH:NORMAL_PATH,@NBL_NSC_PREINSTALL_DIRECTORY@/@NBL_RELATIVE_ENTRY@/@NBL_NSC_BUILD_INFO_FILENAME@>"
+  "-DNSC_RELWITHDEBINFO_BUILD_INFO=$<PATH:NORMAL_PATH,@NBL_NSC_PREINSTALL_DIRECTORY@/relwithdebinfo/@NBL_RELATIVE_ENTRY@/@NBL_NSC_BUILD_INFO_FILENAME@>"
+  "-DNSC_DEBUG_BUILD_INFO=$<PATH:NORMAL_PATH,@NBL_NSC_PREINSTALL_DIRECTORY@/debug/@NBL_RELATIVE_ENTRY@/@NBL_NSC_BUILD_INFO_FILENAME@>"
+  "-DOUTPUT_CONFIG_FILE=@OUTPUT_CONFIG_FILE@"
+  -P "@CMAKE_CURRENT_SOURCE_DIR@/ce-generate-config.cmake"
+  COMMAND_ERROR_IS_FATAL ANY
+)
+
+message(STATUS "Updating NSC package context")
+execute_process(COMMAND "@CMAKE_COMMAND@" -E copy_directory_if_different
+  "$<PATH:NORMAL_PATH,@NBL_NSC_PREINSTALL_DIRECTORY@>"
+  "@NBL_DOCKER_CTX_DIR@/Nabla"
+  COMMAND_ERROR_IS_FATAL ANY
+)
+
+message(STATUS "Building NSC Godbolt image")
+string(TIMESTAMP BUILD_TIMESTAMP "%Y-%m-%dT%H:%M:%SZ" UTC)
+execute_process(COMMAND "@DOCKER_EXE@" build --isolation process
+  --label=org.opencontainers.image.created="${BUILD_TIMESTAMP}"
+  -f "@DOCKERFILE@" -t @NSC_IMAGE_NAME@ "@NBL_DOCKER_CTX_DIR@"
+  COMMAND_ERROR_IS_FATAL ANY
+)
+
+message(STATUS "Running new NSC orphan container")
+execute_process(COMMAND "@DOCKER_EXE@" run -di -p @NBL_CE_PUBLISH_PORT@:10240 --isolation process
+  --name "@ORPHAN@" --network docker_default
+  -v $<PATH:NORMAL_PATH,@ICU_DIR@:@ICU_DIR@:ro>
+  -v $<PATH:NORMAL_PATH,C:/Windows/System32:C:/mount/Windows/System32:ro>
+  @NSC_IMAGE_NAME@
+  COMMAND_ERROR_IS_FATAL ANY
+)
+
+message(STATUS "Healthy check")
+execute_process(COMMAND "@_Python3_EXECUTABLE@" "@NBL_CE_HEALTHY_CHECK_PY@"
+  --url "@NBL_CE_URL@" --interval 5 --ticks 12
+  COMMAND_ERROR_IS_FATAL ANY
+)
+
+message(STATUS "Post Basic NSC shader compile check")
+execute_process(COMMAND "@_Python3_EXECUTABLE@" "@NBL_CE_ENDPOINT_PY@"
+  --url "@NBL_CE_URL@"
+  --endpoint /api/compiler/nsc_$<LOWER_CASE:$<CONFIG>>_upstream/compile
+  --method POST --json "@NBL_NSC_BASIC_HLSL_JPAYLOAD@"
+  COMMAND_ERROR_IS_FATAL ANY
+)
+
+message(STATUS "Printing NSC container logs")
+execute_process(COMMAND "@DOCKER_EXE@" 
+  logs "@ORPHAN@" 
+  COMMAND_ERROR_IS_FATAL ANY
+)
+
+message(STATUS "OK! NSC container is healthy.")
+message(STATUS "Type \"@NBL_CE_URL@\" in your browser to use NSC with Godbolt!")
+]=] INSTRUCTIONS @ONLY)
+
+set(SCRIPT_FILE "${CMAKE_CURRENT_BINARY_DIR}/run-compiler-explorer-$<CONFIG>.cmake")
+file(GENERATE OUTPUT ${SCRIPT_FILE} CONTENT "${INSTRUCTIONS}")
+
+add_custom_target(run-compiler-explorer ALL
+    COMMAND "${CMAKE_COMMAND}" -P ${SCRIPT_FILE}
     VERBATIM
-    USES_TERMINAL
+    COMMAND_EXPAND_LISTS
 )
 
 add_dependencies(run-compiler-explorer nsc)
 set_target_properties(run-compiler-explorer PROPERTIES FOLDER "Godbolt")
-set_target_properties(is-compiler-explorer-running PROPERTIES FOLDER "Godbolt")
 
 endif()

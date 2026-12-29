@@ -2,22 +2,23 @@
 #define _NBL_BUILTIN_HLSL_CPP_COMPAT_VECTOR_INCLUDED_
 
 // stuff for C++
-#ifndef __HLSL_VERSION
+#ifndef __HLSL_VERSION 
 #include <stdint.h>
 #define IMATH_HALF_NO_LOOKUP_TABLE
-#include <half.h>
+#include <Imath/half.h>
 
 #define GLM_FORCE_SWIZZLE
-#include <glm/glm/glm.hpp>
-#include <glm/glm/detail/_swizzle.hpp>
+#include <glm/glm.hpp>
+#include <glm/detail/_swizzle.hpp>
 
 #include "nbl/core/hash/blake.h"
+#include "nbl/core/algorithm/utility.h"
 
 namespace nbl::hlsl
 {
 template<typename T, uint16_t N>
 using vector = glm::vec<N, T>;
-}
+
 template<typename T, uint16_t N>
 glm::vec<N, bool> operator<(const glm::vec<N, T>& lhs, const glm::vec<N, T>& rhs)
 {
@@ -40,6 +41,8 @@ template<typename T, uint16_t N>
 glm::vec<N, bool> operator>=(const glm::vec<N, T>& lhs, const glm::vec<N, T>& rhs)
 {
     return glm::greaterThanEqual<N, T>(lhs, rhs);
+}
+
 }
 #endif
 
@@ -89,6 +92,5 @@ struct blake3_hasher::update_impl<hlsl::vector<T,N>,Dummy>
 };
 }
 #endif
-
 }
 #endif

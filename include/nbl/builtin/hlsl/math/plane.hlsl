@@ -60,8 +60,8 @@ struct plane<T NBL_PARTIAL_REQ_BOT(concepts::FloatingPointScalar<T>) >
     }
 
 	// operators
-	inline bool operator==(NBL_CONST_REF_ARG(this_t) other) NBL_CONST_MEMBER_FUNC { return create(data) == other; }
-	inline bool operator!=(NBL_CONST_REF_ARG(this_t) other) NBL_CONST_MEMBER_FUNC { return create(data) != other; }
+	inline bool operator==(NBL_CONST_REF_ARG(this_t) other) NBL_CONST_MEMBER_FUNC { return data.x == other.data.x && data.y == other.data.y && data.z == other.data.z && data.w == other.data.w; }
+	inline bool operator!=(NBL_CONST_REF_ARG(this_t) other) NBL_CONST_MEMBER_FUNC { return !operator==(other); }
 
 	// functions
 	inline void setPlane(NBL_CONST_REF_ARG(vector<T, 4>) planeEq)
@@ -79,7 +79,7 @@ struct plane<T NBL_PARTIAL_REQ_BOT(concepts::FloatingPointScalar<T>) >
 	{
 		vector<T, 3> Normal = hlsl::cross(point2 - point1,point3 - point1);
 		if (shouldNormalize)
-               Normal = normalize(Normal);
+               Normal = hlsl::normalize(Normal);
 		data = vector<T, 4>(Normal, 0);
 
 		recalculateD(point1);
@@ -110,7 +110,7 @@ struct plane<T NBL_PARTIAL_REQ_BOT(concepts::FloatingPointScalar<T>) >
 	//! Gets a member point of the plane.
 	inline vector<T, 3> getMemberPoint() NBL_CONST_MEMBER_FUNC
 	{
-	    return getNormal() * getDistance();
+	    return getNormal() * -getDistance();
 	}
 
 	//!
@@ -134,7 +134,7 @@ struct plane<T NBL_PARTIAL_REQ_BOT(concepts::FloatingPointScalar<T>) >
 	//! Get an intersection with a 3d line.
 	/** \param lineVect Vector of the line to intersect with.
 	\param linePoint Point of the line to intersect with.
-	\param outIntersection Place to store the intersection point, if there is one. Will have W component equal to 1.
+	\param outIntersection Place to store the intersection point, if there is one.
 	\return True if there was an intersection, false if there was not.
 	*/
 	bool getIntersectionWithLine(NBL_CONST_REF_ARG(vector<T, 3>) linePoint, NBL_CONST_REF_ARG(vector<T, 3>) lineVect, NBL_REF_ARG(vector<T, 3>) outIntersection) NBL_CONST_MEMBER_FUNC
@@ -144,7 +144,7 @@ struct plane<T NBL_PARTIAL_REQ_BOT(concepts::FloatingPointScalar<T>) >
 		if (t2 == 0.f)
 			return false;
 
-		T t = -dot(data,vector<T, 4>(linePoint, 1))/t2;
+		T t = -hlsl::dot(data,vector<T, 4>(linePoint, 1))/t2;
 		outIntersection = linePoint + lineVect * t;
 		return true;
 	}
@@ -164,27 +164,25 @@ struct plane<T NBL_PARTIAL_REQ_BOT(concepts::FloatingPointScalar<T>) >
 		if (outLineVect.x == 0 && outLineVect.y == 0 && outLineVect.z == 0)
                return false;
 
-		outLinePoint = hlsl::cross(n1*other.data.w-n2*data.w,outLineVect)/dot(outLineVect,outLineVect);
+		outLinePoint = hlsl::cross(n1*other.data.w-n2*data.w,outLineVect)/hlsl::dot(outLineVect,outLineVect);
 		return true;
 	}
 
 	//! Get the intersection point with two other planes if there is one.
-	bool getIntersectionWithPlanes(NBL_CONST_REF_ARG(plane) o1, NBL_CONST_REF_ARG(plane) o2, NBL_CONST_REF_ARG(vector<T, 4>) outPoint) NBL_CONST_MEMBER_FUNC
+	bool getIntersectionWithPlanes(NBL_CONST_REF_ARG(this_t) o1, NBL_CONST_REF_ARG(this_t) o2, NBL_REF_ARG(vector<T, 4>) outPoint) NBL_CONST_MEMBER_FUNC
 	{
-		vector<T, 3> linePoint, lineVect;
-		if (getIntersectionWithPlane(o1, linePoint, lineVect))
-        {
-            linePoint.w = 1.f;
-			return o2.getIntersectionWithLine(linePoint, lineVect, outPoint);
-        }
+		vector<T, 3> linePoint, lineVect, intersection;
+		if (getIntersectionWithPlane(o1, linePoint, lineVect) && o2.getIntersectionWithLine(linePoint, lineVect, intersection))
+		{
+			outPoint = vector<T, 4>(intersection, 1);
+			return true;
+		}
 
 		return false;
 	}
 };
 
-} // end namespace core
+} // end namespace hlsl
 } // end namespace nbl
 
 #endif
-
-

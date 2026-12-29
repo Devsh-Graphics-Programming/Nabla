@@ -142,11 +142,11 @@ class CMatchedSizeInOutImageFilterCommon : public CBasicImageFilterCommon
 			if (!CBasicImageFilterCommon::validateSubresourceAndRange(subresource,range,state->outImage))
 				return false;
 
-			const hlsl::uint32_t4 blockDims = hlsl::uint32_t4(asset::getBlockDimensions(state->inImage->getCreationParameters().format), 0);
-			const hlsl::uint32_t4 inOffset = hlsl::uint32_t4(state->inOffset.x, state->inOffset.y, state->inOffset.z, 0);
-			const hlsl::uint32_t4 outOffset = hlsl::uint32_t4(state->outOffset.x, state->outOffset.y, state->outOffset.z, 0);
+			const auto blockDims = asset::getBlockDimensions(state->inImage->getCreationParameters().format);
+			const hlsl::uint32_t3 inOffset(state->inOffset.x, state->inOffset.y, state->inOffset.z);
+			const hlsl::uint32_t3 outOffset(state->outOffset.x, state->outOffset.y, state->outOffset.z);
 
-			if (((inOffset % blockDims) != hlsl::uint32_t4(0, 0, 0, 0)) && ((outOffset % blockDims) != hlsl::uint32_t4(0, 0, 0, 0)))
+			if ((inOffset % blockDims) != hlsl::uint32_t3(0u) || (outOffset % blockDims) != hlsl::uint32_t3(0u))
 				return false;
 
 			return true;
@@ -216,7 +216,7 @@ class CMatchedSizeInOutImageFilterCommon : public CBasicImageFilterCommon
 				const auto& inOffset = (hlsl::uint32_t4(outRegionOffset.x, outRegionOffset.y, outRegionOffset.z, commonExecuteData.oit->imageSubresource.baseArrayLayer) + state->inOffsetBaseLayer);
 				const auto& inOffsetInBlocks = srcImageTexelBlockInfo.convertTexelsToBlocks(inOffset);
 				// offsetDifference types are uint but I know my two's complement wraparound well enough to make this work
-				commonExecuteData.offsetDifferenceInBlocks = hlsl::uint32_t4(dstImageTexelBlockInfo.convertTexelsToBlocks(state->outOffsetBaseLayer) - inOffsetInBlocks, 0);
+				commonExecuteData.offsetDifferenceInBlocks = hlsl::uint32_t4(dstImageTexelBlockInfo.convertTexelsToBlocks(state->outOffsetBaseLayer) - inOffsetInBlocks, state->outOffsetBaseLayer.w - inOffset.w);
 				commonExecuteData.offsetDifferenceInTexels = state->outOffsetBaseLayer - inOffset;
 				commonExecuteData.outByteStrides = commonExecuteData.oit->getByteStrides(dstImageTexelBlockInfo);
 				if (!perOutput(commonExecuteData,clip))

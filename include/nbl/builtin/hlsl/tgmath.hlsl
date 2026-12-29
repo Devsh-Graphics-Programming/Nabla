@@ -7,12 +7,10 @@
 #include <nbl/builtin/hlsl/spirv_intrinsics/glsl.std.450.hlsl>
 #include <nbl/builtin/hlsl/tgmath/impl.hlsl>
 #include <nbl/builtin/hlsl/type_traits.hlsl>
-#include <nbl/builtin/hlsl/vector_utils/vector_traits.hlsl>
 #include <nbl/builtin/hlsl/cpp_compat.hlsl>
 #include <nbl/builtin/hlsl/ieee754.hlsl>
-#include <nbl/builtin/hlsl/spirv_intrinsics/core.hlsl>
-#include <nbl/builtin/hlsl/concepts/core.hlsl>
-#include <nbl/builtin/hlsl/concepts/vector.hlsl>
+#include <nbl/builtin/hlsl/cpp_compat/intrinsics.hlsl>
+
 // C++ headers
 #ifndef __HLSL_VERSION
 #include <algorithm>
@@ -211,12 +209,6 @@ inline T ceil(NBL_CONST_REF_ARG(T) val)
     return tgmath_impl::ceil_helper<T>::__call(val);
 }
 
-template<typename T>
-inline T fma(NBL_CONST_REF_ARG(T) x, NBL_CONST_REF_ARG(T) y, NBL_CONST_REF_ARG(T) z)
-{
-    return tgmath_impl::fma_helper<T>::__call(x, y, z);
-}
-
 template<typename T, typename U>
 inline T ldexp(NBL_CONST_REF_ARG(T) arg, NBL_CONST_REF_ARG(U) exp)
 {
@@ -233,6 +225,30 @@ template<typename T>
 inline FrexpOutput<T> frexpStruct(NBL_CONST_REF_ARG(T) val)
 {
     return tgmath_impl::frexpStruct_helper<T>::__call(val);
+}
+
+template<typename T>
+inline T l2gamma(NBL_CONST_REF_ARG(T) val)
+{
+    return tgmath_impl::l2gamma_helper<T>::__call(val);
+}
+
+template<typename T>
+inline T lgamma(NBL_CONST_REF_ARG(T) val)
+{
+    return tgmath_impl::lgamma_helper<T>::__call(val);
+}
+
+template<typename T>
+inline T beta(NBL_CONST_REF_ARG(T) v1, NBL_CONST_REF_ARG(T) v2)
+{
+    return tgmath_impl::beta_helper<T>::__call(v1, v2)/tgmath_impl::beta_helper<T>::__call(T(1.0), T(1.0)); // ensure beta(1,1)==1
+}
+
+template<typename T>
+inline T gamma(NBL_CONST_REF_ARG(T) a, NBL_CONST_REF_ARG(T) x)
+{
+    return tgmath_impl::gamma_helper<T>::__call(a, x);
 }
 
 }

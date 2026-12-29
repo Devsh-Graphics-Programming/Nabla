@@ -5,7 +5,6 @@
 start_tracking_variables_for_propagation_to_parent()
 
 # TODO: all of those options bellow should be defined here
-option(NBL_BUILD_TEXT_RENDERING "Enable Nabla Text Rendering extension building and integration?" OFF)
 
 # TODO: also all variables bellow should be killed from build system since we have logical
 # targets which properties (like include search directories or outputs) can be queried 
@@ -13,17 +12,6 @@ option(NBL_BUILD_TEXT_RENDERING "Enable Nabla Text Rendering extension building 
 # proper configuration handle! The only thing each extension should 
 # pass as an internal cache variable is it's target name.
 
-if (NBL_BUILD_BULLET)
-    add_subdirectory(Bullet)
-    set(NBL_EXT_BULLET_INCLUDE_DIRS
-        ${NBL_EXT_BULLET_INCLUDE_DIRS}
-        PARENT_SCOPE
-    )
-    set(NBL_EXT_BULLET_LIB
-        ${NBL_EXT_BULLET_LIB}
-        PARENT_SCOPE
-    )
-endif()
 
 if (NBL_BUILD_MITSUBA_LOADER)
     add_subdirectory(MitsubaLoader)
@@ -33,18 +21,6 @@ if (NBL_BUILD_MITSUBA_LOADER)
     )
     set(NBL_EXT_MITSUBA_LOADER_LIB
         ${NBL_EXT_MITSUBA_LOADER_LIB}
-        PARENT_SCOPE
-    )
-endif()
-
-if (NBL_BUILD_RADEON_RAYS)
-    add_subdirectory(RadeonRays)
-    set(NBL_EXT_RADEON_RAYS_INCLUDE_DIRS
-        ${NBL_EXT_RADEON_RAYS_INCLUDE_DIRS}
-        PARENT_SCOPE
-    )
-    set(NBL_EXT_RADEON_RAYS_LIB
-        ${NBL_EXT_RADEON_RAYS_LIB}
         PARENT_SCOPE
     )
 endif()
@@ -61,6 +37,14 @@ if (NBL_BUILD_OPTIX)
     )
 endif()
 
+add_subdirectory(CUDAInterop)
+if (NBL_COMPILE_WITH_CUDA)
+    set(NBL_EXT_CUDA_INTEROP_LIB
+        ${NBL_EXT_CUDA_INTEROP_LIB}
+        PARENT_SCOPE
+    )
+endif()
+
 if (NBL_BUILD_IMGUI)
     add_subdirectory(ImGui)
     set(NBL_EXT_IMGUI_UI_INCLUDE_DIRS
@@ -73,8 +57,48 @@ if (NBL_BUILD_IMGUI)
     )
 endif()
 
-if(NBL_BUILD_TEXT_RENDERING)
-	add_subdirectory(TextRendering)
+if(NBL_BUILD_DEBUG_DRAW)
+    add_subdirectory(DebugDraw)
+    set(NBL_EXT_DEBUG_DRAW_INCLUDE_DIRS
+        ${NBL_EXT_DEBUG_DRAW_INCLUDE_DIRS}
+        PARENT_SCOPE
+    )
+    set(NBL_EXT_DEBUG_DRAW_LIB
+        ${NBL_EXT_DEBUG_DRAW_LIB}
+        PARENT_SCOPE
+    )
 endif()
 
+add_subdirectory(frustum)
+set(NBL_EXT_FRUSTUM_INCLUDE_DIRS
+    ${NBL_EXT_FRUSTUM_INCLUDE_DIRS}
+    PARENT_SCOPE
+)
+set(NBL_EXT_FRUSTUM_LIB
+    ${NBL_EXT_FRUSTUM_LIB}
+    PARENT_SCOPE
+)
+
+add_subdirectory(FullScreenTriangle)
+set(NBL_EXT_FULL_SCREEN_TRIANGLE_INCLUDE_DIRS
+    ${NBL_EXT_FULL_SCREEN_TRIANGLE_INCLUDE_DIRS}
+    PARENT_SCOPE
+)
+set(NBL_EXT_FULL_SCREEN_TRIANGLE_LIB
+    ${NBL_EXT_FULL_SCREEN_TRIANGLE_LIB}
+    PARENT_SCOPE
+)
+
+add_subdirectory(Cameras)
+set(NBL_EXT_CAMERAS_INCLUDE_DIRS
+    ${NBL_EXT_Cameras_INCLUDE_DIRS}
+    PARENT_SCOPE
+)
+set(NBL_EXT_CAMERAS_LIB
+    ${NBL_EXT_Cameras_LIB}
+    PARENT_SCOPE
+)
+
 propagate_changed_variables_to_parent_scope()
+
+NBL_ADJUST_FOLDERS(ext)

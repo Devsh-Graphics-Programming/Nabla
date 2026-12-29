@@ -12,7 +12,7 @@
 // C++ headers
 #ifndef __HLSL_VERSION
 #include <limits>
-#include "halfLimits.h"
+#include "IMath/halfLimits.h"
 #endif
 
 /*
@@ -129,7 +129,7 @@ struct num_base : type_identity<T>
     NBL_CONSTEXPR_STATIC_INLINE int32_t float_max_decimal_exponent = 4*S16 + 30*S32 + 232*S64;
     
     NBL_CONSTEXPR_STATIC_INLINE int32_t float_exponent_bits = 8 * size - 1 - (float_digits-1);
-    NBL_CONSTEXPR_STATIC_INLINE int32_t float_max_exponent = 1 << (float_exponent_bits-1);
+    NBL_CONSTEXPR_STATIC_INLINE int32_t float_max_exponent = int32_t(1) << (float_exponent_bits-1);
     NBL_CONSTEXPR_STATIC_INLINE int32_t float_min_exponent = 3 - float_max_exponent;
     NBL_CONSTEXPR_STATIC_INLINE bool is_bool = is_same<T, bool>::value;
 
@@ -146,7 +146,7 @@ struct num_base : type_identity<T>
 
     // (TODO) think about what this means for HLSL
     // identifies floating-point types that can represent the special value "quiet not-a-number" (NaN)
-    NBL_CONSTEXPR_STATIC_INLINE bool has_quiet_NaN = !is_integer; 
+    NBL_CONSTEXPR_STATIC_INLINE bool has_quiet_NaN = !is_integer;
     // 	identifies floating-point types that can represent the special value "signaling not-a-number" (NaN)
     NBL_CONSTEXPR_STATIC_INLINE bool has_signaling_NaN = !is_integer;
     // 	identifies the denormalization style used by the floating-point type
@@ -209,18 +209,18 @@ struct num_traits<float16_t> : num_base<float16_t>
 {
     // since float16_t has no constexpr ctor we have to use float32_t constants on cpp side which is only needed for testing
     using type = 
-#ifdef __cplusplus
+#ifndef __HLSL_VERSION
     float32_t
 #else
     float16_t
 #endif
 ;
-    NBL_CONSTEXPR_STATIC_INLINE type      min           = 6.103515e-05F;
-    NBL_CONSTEXPR_STATIC_INLINE type      max           = 65504.0F;
-    NBL_CONSTEXPR_STATIC_INLINE type      denorm_min    = 5.96046448e-08F;
-    NBL_CONSTEXPR_STATIC_INLINE uint16_t  quiet_NaN     = 0x7FFF;
-    NBL_CONSTEXPR_STATIC_INLINE uint16_t  signaling_NaN = 0x7DFF;
-    NBL_CONSTEXPR_STATIC_INLINE uint16_t  infinity      = 0x7C00;
+    NBL_CONSTEXPR_STATIC_INLINE type      min           = (type)6.103515e-05F;
+    NBL_CONSTEXPR_STATIC_INLINE type      max           = (type)65504.0F;
+    NBL_CONSTEXPR_STATIC_INLINE type      denorm_min    = (type)5.96046448e-08F;
+    NBL_CONSTEXPR_STATIC_INLINE uint16_t  quiet_NaN     = (uint16_t)0x7FFF;
+    NBL_CONSTEXPR_STATIC_INLINE uint16_t  signaling_NaN = (uint16_t)0x7DFF;
+    NBL_CONSTEXPR_STATIC_INLINE uint16_t  infinity      = (uint16_t)0x7C00;
 };
 
 template<> 

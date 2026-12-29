@@ -6,7 +6,7 @@
 
 #include "nbl/video/ILogicalDevice.h"
 #include "nbl/video/utilities/IDrawIndirectAllocator.h"
-#include "nbl/builtin/hlsl/cpp_compat/intrinsics.h"
+#include "nbl/builtin/hlsl/cpp_compat/intrinsics.hlsl"
 
 namespace nbl::scene
 {
@@ -27,7 +27,7 @@ class ILevelOfDetailLibrary : public virtual core::IReferenceCounted
 				return distanceSqAtReferenceFoV<other.distanceSqAtReferenceFoV;
 			}
 
-			static inline float getFoVDilationFactor(const hlsl::float32_t3x4& proj)
+			static inline float getFoVDilationFactor(const hlsl::float32_t4x4& proj)
 			{
 				if (proj[3].w!=0.f)
 					return core::nan<float>();

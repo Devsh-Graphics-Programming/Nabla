@@ -51,9 +51,9 @@
 #include "aabbox3d.h"
 #include "vector2d.h"
 #include "vector3d.h"
+#include "nbl/builtin/hlsl/math/quaternions.hlsl"
 #include "line3d.h"
 #include "position2d.h"
-#include "nbl/builtin/hlsl/math/quaternion/quaternion.hlsl"
 #include "rect.h"
 #include "dimension2d.h"
 

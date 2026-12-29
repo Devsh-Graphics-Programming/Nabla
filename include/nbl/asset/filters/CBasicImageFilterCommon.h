@@ -270,13 +270,14 @@ class CBasicImageFilterCommon
 
 				auto offset = hlsl::max<hlsl::uint32_t4>(targetOffset,resultOffset);
 				auto limit = hlsl::min<hlsl::uint32_t4>(targetLimit,resultLimit);
-				if (hlsl::any(offset>=limit))
+				if (hlsl::any(glm::greaterThanEqual(offset,limit)))
 					return false;
 
 				// compute new offset
 				{
 					const auto strides = referenceRegion->getByteStrides(blockInfo);
-					const hlsl::uint32_t3 offsetInOffset = blockInfo.convertTexelsToBlocks(offset-resultOffset);
+					const auto delta = offset-resultOffset;
+					const hlsl::uint32_t4 offsetInOffset(blockInfo.convertTexelsToBlocks(hlsl::uint32_t3(delta)),delta.w);
 					newRegion.bufferOffset += referenceRegion->getLocalByteOffset(offsetInOffset,strides);
 				}
 

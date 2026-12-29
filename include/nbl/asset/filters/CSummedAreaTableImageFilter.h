@@ -204,7 +204,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 
 					auto decode = [&](uint32_t readBlockArrayOffset, hlsl::uint32_t4 readBlockPos) -> void
 					{
-						hlsl::uint32_t4 localOutPos = readBlockPos * blockDims - hlsl::uint32_t4(state->inOffset.x, state->inOffset.y, state->inOffset.z, 0);
+						hlsl::uint32_t4 localOutPos = readBlockPos * hlsl::uint32_t4(blockDims,1u) - hlsl::uint32_t4(state->inOffset.x, state->inOffset.y, state->inOffset.z, 0);
 
 						auto* inDataAdress = inData + readBlockArrayOffset;
 						const void* inSourcePixels[maxPlanes] = { inDataAdress, nullptr, nullptr, nullptr };
@@ -212,9 +212,9 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 						if constexpr (ExclusiveMode)
 						{
 							auto movedLocalOutPos = localOutPos + movingExclusiveVector;
-							const auto isSatMemorySafe = (movedLocalOutPos < hlsl::uint32_t4(state->extent.width, state->extent.height, state->extent.depth, movedLocalOutPos.w + 1)); // force true on .w
+							const auto isSatMemorySafe = glm::lessThan(movedLocalOutPos, hlsl::uint32_t4(state->extent.width, state->extent.height, state->extent.depth, movedLocalOutPos.w + 1)); // force true on .w
 
-							if (isSatMemorySafe.all())
+							if (hlsl::all(isSatMemorySafe))
 							{
 								decodeType decodeBuffer[maxChannels] = {};
 
@@ -260,8 +260,8 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 										memset(reinterpret_cast<uint8_t*>(scratchMemory) + offset, 0, scratchTexelByteSize);
 									};
 
-									const auto doesItMoveOnYZorXZorXY = (localCoord < movingOnYZorXZorXYCheckingVector);
-									if (doesItMoveOnYZorXZorXY.any())
+									const auto doesItMoveOnYZorXZorXY = glm::lessThan(localCoord,hlsl::uint32_t3(movingOnYZorXZorXYCheckingVector));
+									if (hlsl::any(doesItMoveOnYZorXZorXY))
 										resetSATMemory(localCoord);
 								}
 					}
@@ -270,7 +270,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 				{
 					auto getScratchPixel = [&](hlsl::int32_t4 readBlockPos) -> decodeType*
 					{
-						const size_t scratchOffset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t3(readBlockPos.x, readBlockPos.y, readBlockPos.z, 0), scratchByteStrides);
+						const size_t scratchOffset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t3(readBlockPos), scratchByteStrides);
 						return reinterpret_cast<decodeType*>(reinterpret_cast<uint8_t*>(scratchMemory) + scratchOffset);
 					};
 
@@ -355,7 +355,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 						for (auto& z = localCoord[2] = 0u; z < state->extent.depth; ++z)  // TODO: parallelize (will be tough!)
 							for (auto& y = localCoord[1] = 0u; y < state->extent.height; ++y)
 								for (auto& x = localCoord[0] = 0u; x < state->extent.width; ++x)
-									sum(hlsl::uint32_t4(x, y, z));
+									sum(hlsl::int32_t4(x, y, z, 0));
 					}
 
 					auto normalizeScratch = [&](bool isSignedFormat)
@@ -390,7 +390,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 							auto localOutPos = readBlockPos - hlsl::uint32_t4(state->outOffset.x, state->outOffset.y, state->outOffset.z, readBlockPos.w); // force 0 on .w compoment to obtain valid offset
 							uint8_t* outDataAdress = outData + writeBlockArrayOffset;
 
-							const size_t offset = asset::IImage::SBufferCopy::getLocalByteOffset(localOutPos, scratchByteStrides);
+							const size_t offset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t3(localOutPos), scratchByteStrides);
 							asset::encodePixelsRuntime(outFormat, outDataAdress, reinterpret_cast<uint8_t*>(scratchMemory) + offset); // overrrides texels, so region-overlapping case is fine
 						};
 

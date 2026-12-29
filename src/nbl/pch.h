@@ -35,7 +35,6 @@
 #include "splines.h"
 #include "vector2d.h"
 #include "vector3d.h"
-#include "vectorSIMD.h"
 #include "CCameraSceneNode.h"
 #include "CFPSCounter.h"
 #include "CIrrDeviceConsole.h"

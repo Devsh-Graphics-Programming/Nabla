@@ -32,10 +32,6 @@ template<>
 NBL_FORCE_INLINE float ROUNDING_ERROR<float>();
 template<>
 NBL_FORCE_INLINE double ROUNDING_ERROR<double>();
-template<>
-NBL_FORCE_INLINE hlsl::float32_t3x4 ROUNDING_ERROR<hlsl::float32_t3x4>();
-template<>
-NBL_FORCE_INLINE hlsl::float32_t4x4 ROUNDING_ERROR<hlsl::float32_t4x4>();
 
 #ifdef PI // make sure we don't collide with a define
 #undef PI

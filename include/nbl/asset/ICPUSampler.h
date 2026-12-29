@@ -17,13 +17,11 @@ class ICPUSampler : public ISampler, public IAsset
 	protected:
 		virtual ~ICPUSampler() = default;
         
-		inline IAsset* getDependant_impl(const size_t ix) override {return nullptr;}
-
 	public:
 		ICPUSampler(const SParams& _params) : ISampler(_params), IAsset() {}
         
 		//
-		static inline hlsl::uint32_t4 wrapTextureCoordinate(hlsl::int32_t3 texelCoord, const ISampler::E_TEXTURE_CLAMP wrapModes[3],
+		static inline hlsl::uint32_t4 wrapTextureCoordinate(hlsl::int32_t4 texelCoord, const ISampler::E_TEXTURE_CLAMP wrapModes[3],
 																const hlsl::uint32_t3& mipExtent, const hlsl::uint32_t3& mipLastCoord)
 		{
 			for (auto i=0; i<3; i++)
@@ -60,7 +58,7 @@ class ICPUSampler : public ISampler, public IAsset
 						break;
 				}
 			}
-			return std::move(reinterpret_cast<hlsl::uint32_t4&>(texelCoord));
+			return hlsl::uint32_t4(texelCoord);
 		}
 
         inline core::smart_refctd_ptr<IAsset> clone(uint32_t = ~0u) const override
@@ -70,8 +68,13 @@ class ICPUSampler : public ISampler, public IAsset
 
 		constexpr static inline auto AssetType = ET_SAMPLER;
 		inline IAsset::E_TYPE getAssetType() const override { return AssetType; }
+		inline bool valid() const override { return true; }
 		
-		inline size_t getDependantCount() const override {return 0;}
+  private:
+
+    inline void visitDependents_impl(std::function<bool(const IAsset*)> visit) const override
+    {
+    }
 };
 
 }

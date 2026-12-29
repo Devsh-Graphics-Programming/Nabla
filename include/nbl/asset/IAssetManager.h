@@ -1,9 +1,8 @@
-// Copyright (C) 2018-2020 - DevSH Graphics Programming Sp. z O.O.
+// Copyright (C) 2018-2025 - DevSH Graphics Programming Sp. z O.O.
 // This file is part of the "Nabla Engine".
 // For conditions of distribution and use, see copyright notice in nabla.h
-
-#ifndef __NBL_ASSET_I_ASSET_MANAGER_H_INCLUDED__
-#define __NBL_ASSET_I_ASSET_MANAGER_H_INCLUDED__
+#ifndef _NBL_ASSET_I_ASSET_MANAGER_H_INCLUDED_
+#define _NBL_ASSET_I_ASSET_MANAGER_H_INCLUDED_
 
 #include <array>
 #include <ostream>
@@ -18,7 +17,7 @@
 #include "nbl/asset/interchange/IAssetWriter.h"
 
 #include "nbl/asset/utils/CCompilerSet.h"
-#include "nbl/asset/utils/IGeometryCreator.h"
+#include "nbl/asset/utils/CGeometryCreator.h"
 
 
 #define USE_MAPS_FOR_PATH_BASED_CACHE //benchmark and choose, paths can be full system paths
@@ -114,8 +113,6 @@ class NBL_API2 IAssetManager : public core::IReferenceCounted
         friend class IAssetLoader;
         friend class IAssetLoader::IAssetLoaderOverride; // for access to non-const findAssets
 
-        core::smart_refctd_ptr<IGeometryCreator> m_geometryCreator;
-        core::smart_refctd_ptr<IMeshManipulator> m_meshManipulator;
         core::smart_refctd_ptr<CCompilerSet> m_compilerSet;
         // called as a part of constructor only
         void initializeMeshTools();
@@ -125,7 +122,7 @@ class NBL_API2 IAssetManager : public core::IReferenceCounted
         explicit IAssetManager(core::smart_refctd_ptr<system::ISystem>&& system, core::smart_refctd_ptr<CCompilerSet>&& compilerSet = nullptr) :
             m_system(std::move(system)),
             m_compilerSet(std::move(compilerSet)),
-            m_defaultLoaderOverride(this)
+            m_defaultLoaderOverride({.manager=this})
         {
             assert(IPreHashed::INVALID_HASH == static_cast<core::blake3_hash_t>(core::blake3_hasher{}));
             initializeMeshTools();
@@ -139,8 +136,7 @@ class NBL_API2 IAssetManager : public core::IReferenceCounted
 
 		inline system::ISystem* getSystem() const { return m_system.get(); }
 
-        const IGeometryCreator* getGeometryCreator() const;
-        IMeshManipulator* getMeshManipulator();
+        CPolygonGeometryManipulator* getPolygonGeometryManipulator();
         CCompilerSet* getCompilerSet() const { return m_compilerSet.get(); }
 
     protected:
@@ -389,8 +385,10 @@ class NBL_API2 IAssetManager : public core::IReferenceCounted
         uint32_t getAssetLoaderCount() { return static_cast<uint32_t>(m_loaders.vector.size()); }
 
         //! @returns 0xdeadbeefu on failure or 0-based index on success.
-        uint32_t addAssetLoader(core::smart_refctd_ptr<IAssetLoader>&& _loader)
+        inline uint32_t addAssetLoader(core::smart_refctd_ptr<IAssetLoader>&& _loader)
         {
+            if (!_loader)
+                return 0xdeadbeefu;
             // there's no way it ever fails, so no 0xdeadbeef return
             const char** exts = _loader->getAssociatedFileExtensions();
             size_t extIx = 0u;
@@ -399,8 +397,10 @@ class NBL_API2 IAssetManager : public core::IReferenceCounted
             m_loaders.pushToVector(std::move(_loader));
             return static_cast<uint32_t>(m_loaders.vector.size())-1u;
         }
-        void removeAssetLoader(IAssetLoader* _loader)
+        inline void removeAssetLoader(IAssetLoader* _loader)
         {
+            if (!_loader)
+                return;
             m_loaders.eraseFromVector(
                 std::find_if(std::begin(m_loaders.vector), std::end(m_loaders.vector), [_loader](const core::smart_refctd_ptr<IAssetLoader>& a)->bool { return a.get()==_loader; })
             );
@@ -413,8 +413,10 @@ class NBL_API2 IAssetManager : public core::IReferenceCounted
         // Asset Writers [FOLLOWING ARE NOT THREAD SAFE]
         uint32_t getAssetWriterCount() { return static_cast<uint32_t>(m_writers.perType.getSize()); } // todo.. well, it's not really writer count.. but rather type<->writer association count
 
-        void addAssetWriter(core::smart_refctd_ptr<IAssetWriter>&& _writer)
+        inline void addAssetWriter(core::smart_refctd_ptr<IAssetWriter>&& _writer)
         {
+            if (!_writer)
+                return;
             const uint64_t suppTypes = _writer->getSupportedAssetTypesBitfield();
             const char** exts = _writer->getAssociatedFileExtensions();
             for (uint32_t i = 0u; i < IAsset::ET_STANDARD_TYPES_COUNT; ++i)
@@ -429,8 +431,10 @@ class NBL_API2 IAssetManager : public core::IReferenceCounted
                 }
             }
         }
-        void removeAssetWriter(IAssetWriter* _writer)
+        inline void removeAssetWriter(IAssetWriter* _writer)
         {
+            if (!_writer)
+                return;
             const uint64_t suppTypes = _writer->getSupportedAssetTypesBitfield();
             const char** exts = _writer->getAssociatedFileExtensions();
             size_t extIx = 0u;

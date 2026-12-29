@@ -24,6 +24,12 @@ namespace hlsl
 {
 
 template<typename T>
+NBL_CONSTEXPR_FUNC T undef()
+{
+	return cpp_compat_intrinsics_impl::undef_helper<T>::__call();
+}
+
+template<typename T>
 inline typename cpp_compat_intrinsics_impl::bitCount_helper<T>::return_t bitCount(NBL_CONST_REF_ARG(T) val)
 {
 	return cpp_compat_intrinsics_impl::bitCount_helper<T>::__call(val);
@@ -68,7 +74,7 @@ inline typename matrix_traits<Matrix>::scalar_type determinant(NBL_CONST_REF_ARG
 }
 
 template<typename T>
-inline typename cpp_compat_intrinsics_impl::find_lsb_helper<T>::return_t findLSB(NBL_CONST_REF_ARG(T) val)
+NBL_CONSTEXPR_FUNC inline typename cpp_compat_intrinsics_impl::find_lsb_helper<T>::return_t findLSB(NBL_CONST_REF_ARG(T) val)
 {
 	return cpp_compat_intrinsics_impl::find_lsb_helper<T>::__call(val);
 }
@@ -150,6 +156,12 @@ inline bool any(Vector vec)
 	return cpp_compat_intrinsics_impl::any_helper<Vector>::__call(vec);
 }
 
+template<typename ResultType, typename Condition>
+NBL_CONSTEXPR_FUNC ResultType select(Condition condition, ResultType object1, ResultType object2)
+{
+	return cpp_compat_intrinsics_impl::select_helper<ResultType, Condition>::__call(condition, object1, object2);
+}
+
 /**
 * @brief Returns x - floor(x).
 *
@@ -158,9 +170,9 @@ inline bool any(Vector vec)
 * @param [in] val The value to operate on.
 */
 template<typename T>
-inline T frac(NBL_CONST_REF_ARG(T) val)
+inline T fract(NBL_CONST_REF_ARG(T) val)
 {
-	return cpp_compat_intrinsics_impl::frac_helper<T>::__call(val);
+	return cpp_compat_intrinsics_impl::fract_helper<T>::__call(val);
 }
 
 template<typename T, typename U>
@@ -216,6 +228,19 @@ inline T refract(NBL_CONST_REF_ARG(T) I, NBL_CONST_REF_ARG(T) N, NBL_CONST_REF_A
 {
 	return cpp_compat_intrinsics_impl::refract_helper<T, U>::__call(I, N, eta);
 }
+
+template<typename T>
+NBL_CONSTEXPR_FUNC spirv::AddCarryOutput<T> addCarry(NBL_CONST_REF_ARG(T) operand1, NBL_CONST_REF_ARG(T) operand2)
+{
+	return cpp_compat_intrinsics_impl::addCarry_helper<T>::__call(operand1, operand2);
+}
+
+template<typename T>
+NBL_CONSTEXPR_FUNC spirv::SubBorrowOutput<T> subBorrow(NBL_CONST_REF_ARG(T) operand1, NBL_CONST_REF_ARG(T) operand2)
+{
+	return cpp_compat_intrinsics_impl::subBorrow_helper<T>::__call(operand1, operand2);
+}
+
 
 #ifdef __HLSL_VERSION
 #define NAMESPACE spirv
@@ -293,6 +318,12 @@ template<typename T NBL_FUNC_REQUIRES(is_same_v<T, float64_t>)
 inline int32_t2 unpackDouble2x32(T val)
 {
 	return NAMESPACE::unpackDouble2x32(val);
+}
+
+template<typename T>
+inline T fma(NBL_CONST_REF_ARG(T) x, NBL_CONST_REF_ARG(T) y, NBL_CONST_REF_ARG(T) z)
+{
+	return cpp_compat_intrinsics_impl::fma_helper<T>::__call(x, y, z);
 }
 
 #undef NAMESPACE

@@ -58,7 +58,7 @@ inline bool operator==(const VkExtent3D& v1, const VkExtent3D& v2)
 }
 
 
-class IImage : public IDescriptor
+class IImage : public virtual core::IReferenceCounted
 {
 	public:
 		enum E_ASPECT_FLAGS : uint16_t
@@ -132,10 +132,12 @@ class IImage : public IDescriptor
 			EUF_TRANSIENT_ATTACHMENT_BIT = 0x0040,
 			EUF_INPUT_ATTACHMENT_BIT = 0x0080,
 			EUF_SHADING_RATE_ATTACHMENT_BIT = 0x0100,
-			EUF_FRAGMENT_DENSITY_MAP_BIT = 0x0200
+			EUF_FRAGMENT_DENSITY_MAP_BIT = 0x0200,
+			EUF_HOST_TRANSFER_BIT = 0x0400
 		};
+
 		struct SSubresourceRange
-		{
+		{	
 			core::bitflag<E_ASPECT_FLAGS>	aspectMask = E_ASPECT_FLAGS::EAF_NONE;
 			uint32_t						baseMipLevel = 0u;
 			uint32_t						levelCount = 0u;
@@ -150,6 +152,26 @@ class IImage : public IDescriptor
 			uint32_t						layerCount = 0u;
 
 			auto operator<=>(const SSubresourceLayers&) const = default;
+		};
+		struct SSubresource
+		{
+			core::bitflag<E_ASPECT_FLAGS>	aspectMask = E_ASPECT_FLAGS::EAF_NONE;
+			uint32_t						mipLevel = 0u;
+			uint32_t						arrayLayer = 0u;
+		};
+		struct SSubresourceLayout
+		{
+			uint64_t offset = 0ull;
+			uint64_t size = 0ull;
+			uint64_t rowPitch = 0ull;
+			uint64_t arrayPitch = 0ull;
+			uint64_t depthPitch = 0ull;
+			uint64_t hostMemcpySize = 0ull;  
+		};
+		enum E_HOST_IMAGE_COPY_FLAGS : uint8_t
+		{
+			EHICF_NONE = 0x00,
+			EHICF_MEMCPY_BIT = 0x01
 		};
 		struct SBufferCopy
 		{
@@ -189,11 +211,15 @@ class IImage : public IDescriptor
 			{
 				return info.convert3DTexelStridesTo1DByteStrides(getTexelStrides());
 			}
-			static inline uint64_t		getLocalByteOffset(const hlsl::uint32_t3& localXYZLayerOffset, const hlsl::uint32_t3& byteStrides)
+			template<glm::length_t N> requires (N == 3 || N == 4)
+			static inline uint64_t getLocalByteOffset(const glm::vec<N,uint32_t>& localXYZLayerOffset, const glm::vec<N,uint32_t>& byteStrides)
 			{
-				return hlsl::dot(localXYZLayerOffset,byteStrides);
+				uint64_t offset = 0;
+				for (uint32_t i = 0; i < N; ++i)
+					offset += uint64_t(localXYZLayerOffset[i]) * byteStrides[i];
+				return offset;
 			}
-			inline uint64_t				getByteOffset(const hlsl::uint32_t3& localXYZLayerOffset, const hlsl::uint32_t3& byteStrides) const
+			inline uint64_t				getByteOffset(const hlsl::uint32_t4& localXYZLayerOffset, const hlsl::uint32_t4& byteStrides) const
 			{
 				return bufferOffset+getLocalByteOffset(localXYZLayerOffset,byteStrides);
 			}
@@ -208,6 +234,48 @@ class IImage : public IDescriptor
 			VkExtent3D			imageExtent = {0u,0u,0u};
 
 			auto operator<=>(const SBufferCopy&) const = default;
+		};
+		struct SMemoryToImageCopy
+		{
+			inline bool					isValid() const
+			{
+				if (!hostPointer)
+					return false;
+				if (imageSubresource.layerCount==0u)
+					return false;
+				if (imageExtent.width==0u || imageExtent.height==0u || imageExtent.depth==0u)
+					return false;
+
+				return true;
+			}
+
+			inline const auto&			getDstSubresource() const {return imageSubresource;}
+			inline const VkOffset3D&	getDstOffset() const {return imageOffset;}
+			inline const VkExtent3D&	getExtent() const {return imageExtent;}
+
+			const void*			hostPointer = nullptr;
+			uint32_t			memoryRowLength = 0u;
+			uint32_t			memoryImageHeight = 0u;
+			SSubresourceLayers	imageSubresource = {};
+			VkOffset3D			imageOffset = {0u,0u,0u};
+			VkExtent3D			imageExtent = {0u,0u,0u};
+
+			auto operator<=>(const SMemoryToImageCopy&) const = default;
+		};
+		struct SImageToMemoryCopy
+		{
+			inline const auto&			getSrcSubresource() const {return imageSubresource;}
+			inline const VkOffset3D&	getSrcOffset() const {return imageOffset;}
+			inline const VkExtent3D&	getExtent() const {return imageExtent;}
+
+			void*				hostPointer = nullptr;
+			uint32_t			memoryRowLength = 0u;
+			uint32_t			memoryImageHeight = 0u;
+			SSubresourceLayers	imageSubresource = {};
+			VkOffset3D			imageOffset = {0u,0u,0u};
+			VkExtent3D			imageExtent = {0u,0u,0u};
+
+			auto operator<=>(const SImageToMemoryCopy&) const = default;
 		};
 		struct SImageCopy
 		{
@@ -557,7 +625,7 @@ class IImage : public IDescriptor
 
 				auto minPt = hlsl::uint32_t3(off.x,off.y,off.z);
 				auto srcBlockDims = asset::getBlockDimensions(srcImage->getCreationParameters().format);
-				if (((minPt%srcBlockDims)!=zero).any())
+				if ((minPt%srcBlockDims)!=zero)
 				{
 					assert(false);
 					return false;
@@ -565,10 +633,13 @@ class IImage : public IDescriptor
 
 				auto maxPt = hlsl::uint32_t3(ext.width,ext.height,ext.depth)+minPt;
 				auto srcMipSize = srcImage->getMipSize(it->srcSubresource.mipLevel);
-				if ((maxPt>srcMipSize || (maxPt!=srcMipSize && ((maxPt%srcBlockDims)!=zero))).any())
+				for (uint32_t axis = 0; axis < 3; ++axis)
 				{
-					assert(false);
-					return false;
+					if (maxPt[axis]>srcMipSize[axis] || (maxPt[axis]!=srcMipSize[axis] && maxPt[axis]%srcBlockDims[axis]!=0))
+					{
+						assert(false);
+						return false;
+					}
 				}
 #endif
 			}
@@ -581,10 +652,6 @@ class IImage : public IDescriptor
 		{
 			return validateCopies_template(pRegionsBegin, pRegionsEnd, src);
 		}
-
-
-		//!
-		E_CATEGORY getTypeCategory() const override { return EC_IMAGE; }
 
 
 		inline const auto& getTexelBlockInfo() const
@@ -701,7 +768,7 @@ class IImage : public IDescriptor
 				//if (!formatHasAspects(m_creationParams.format,subresource.aspectMask))
 					//return false;
 				// The aspectMask member of imageSubresource must only have a single bit set
-				if (!hlsl::bitCount<uint32_t>(subresource.aspectMask.value) == 1u)
+				if (hlsl::bitCount<uint32_t>(subresource.aspectMask.value) != 1u)
 					return false;
 				if (subresource.mipLevel >= m_creationParams.mipLevels)
 					return false;
@@ -789,7 +856,7 @@ class IImage : public IDescriptor
 					return false;
 
 				maxPt2 += minPt2;
-				if (hlsl::any(maxPt2>extentSIMD))
+				if (hlsl::any(glm::greaterThan(maxPt2,extentSIMD)))
 					return false;
 			}
 
@@ -840,7 +907,7 @@ class IImage : public IDescriptor
 				const auto& ext2 = it2->getExtent();
 				hlsl::uint32_t3 minPt2(off2.x,off2.y,off2.z);
 				auto maxPt2 = hlsl::uint32_t3(ext2.width,ext2.height,ext2.depth)+minPt2;
-				if ((minPt<maxPt2&&maxPt>minPt2).all())
+				if (glm::all(glm::lessThan(minPt,maxPt2)) && glm::all(glm::greaterThan(maxPt,minPt2)))
 					return false;
 			}
 			#endif
@@ -850,6 +917,7 @@ class IImage : public IDescriptor
 };
 static_assert(sizeof(IImage)-sizeof(IDescriptor)!=3u*sizeof(uint32_t)+sizeof(VkExtent3D)+sizeof(uint32_t)*3u,"BaW File Format won't work");
 
+NBL_ENUM_ADD_BITWISE_OPERATORS(IImage::E_HOST_IMAGE_COPY_FLAGS)
 NBL_ENUM_ADD_BITWISE_OPERATORS(IImage::E_USAGE_FLAGS)
 } // end namespace nbl::asset
 

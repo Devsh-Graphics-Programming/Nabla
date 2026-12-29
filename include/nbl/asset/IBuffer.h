@@ -13,7 +13,7 @@
 namespace nbl::asset
 {
 
-class IBuffer : public core::IBuffer, public IDescriptor
+class IBuffer : public IDescriptor, public core::IBuffer
 {
 	public:
 		E_CATEGORY getTypeCategory() const override {return EC_BUFFER;}
@@ -42,6 +42,8 @@ class IBuffer : public core::IBuffer, public IDescriptor
 			//! synthetic Nabla inventions
 			// whether `IGPUCommandBuffer::updateBuffer` can be used on this buffer
 			EUF_INLINE_UPDATE_VIA_CMDBUF = 0x80000000u,
+			
+            EUF_SYNTHETIC_FLAGS_MASK = EUF_INLINE_UPDATE_VIA_CMDBUF | 0 /* fill out as needed if anymore synthethic flags are added*/
         };
 
 		//!
@@ -100,6 +102,9 @@ struct SBufferRange
 	inline operator SBufferRange<const BufferType>&() {return *reinterpret_cast<SBufferRange<const BufferType>*>(this);}
 	inline operator const SBufferRange<const BufferType>&() const {return *reinterpret_cast<const SBufferRange<const BufferType>*>(this);}
 
+	template<typename BT> requires (std::is_const_v<BT> && std::is_base_of_v<IBuffer,std::remove_const_t<BT>>)
+	inline operator SBufferBinding<BT>() const { return {.offset=offset,.buffer=buffer}; }
+
 	explicit inline operator bool() const {return isValid();}
 
 	inline bool isValid() const
@@ -115,6 +120,15 @@ struct SBufferRange
 	}
 	inline bool operator==(const SBufferRange<const BufferType>& rhs) const { return buffer==rhs.buffer && offset==rhs.offset && actualSize()==rhs.actualSize(); }
 	inline bool operator!=(const SBufferRange<const BufferType>& rhs) const { return !operator==(rhs); }
+};
+
+template<typename BufferType>
+struct SStridedRange
+{
+	inline operator bool() const {return range.isValid();}
+
+	SBufferRange<BufferType> range = {};
+	uint32_t stride = 0;
 };
 
 }

@@ -1293,7 +1293,7 @@ using namespace nbl::asset;
 														if (unpackedWeightsData[i])
 														{
 															packedJointsData[vxSkinComponentOffset] = unpackedJointsData[i];
-															packedWeightsStream.pointer[i] = packedWeightsData[vxSkinComponentOffset] = unpackedWeightsData[i];
+															packedWeightsStream[i] = packedWeightsData[vxSkinComponentOffset] = unpackedWeightsData[i];
 
 															++vxSkinComponentOffset;
 															assert(vxSkinComponentOffset <= maxJointsPerVertex);
@@ -1313,10 +1313,10 @@ using namespace nbl::asset;
 
 														for (uint16_t i = 0; i < MAX_INFLUENCE_WEIGHTS_PER_VERTEX; ++i)
 														{
-															const auto& weightInput = packedWeightsStream.pointer[i];
+															const auto& weightInput = packedWeightsStream[i];
 															if (weightInput)
 															{
-																const typename QuantRequest::ERROR_TYPE& errorComponent = errorBuffer[i] = hlsl::abs(quantsDecoded.pointer[i] - weightInput);
+																const typename QuantRequest::ERROR_TYPE& errorComponent = errorBuffer[i] = hlsl::abs(quantsDecoded[i] - weightInput);
 
 																if (errorComponent)
 																{
@@ -1424,7 +1424,7 @@ using namespace nbl::asset;
 															auto* packedWeightsData = reinterpret_cast<WeightCompomentT*>(reinterpret_cast<uint8_t*>(vOverrideRepackedWeightsBuffer->getPointer()) + vAttributeIx * repackWeightsTexelByteSize);
 
 															for (uint16_t i = 0; i < maxJointsPerVertex; ++i)
-																packedWeightsStream.pointer[i] = packedWeightsData[i];
+																packedWeightsStream[i] = packedWeightsData[i];
 
 															ICPUMeshBuffer::setAttribute(packedWeightsStream, quantizedWeightsData, weightsQuantizeFormat); //! quantize
 														}
@@ -2398,7 +2398,7 @@ using namespace nbl::asset;
 							{
 								hlsl::float32_t3 translation = {};							//!< The node's translation along the x, y, and z axes.
 								hlsl::float32_t3 scale = hlsl::float32_t3(1.f,1.f,1.f);	//!< The node's non-uniform scale, given as the scaling factors along the x, y, and z axes.
-								hlsl::quaternion<float> rotation = {};									//!< The node's unit quaternion rotation in the order (x, y, z, w), where w is the scalar.
+								hlsl::math::quaternion<float> rotation = {};									//!< The node's unit quaternion rotation in the order (x, y, z, w), where w is the scalar.
 							} trs;
 
 							if (translation.error() != simdjson::error_code::NO_SUCH_FIELD)

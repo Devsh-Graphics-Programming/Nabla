@@ -8,6 +8,9 @@
 #include "nbl/builtin/hlsl/spirv_intrinsics/core.hlsl"
 #include "nbl/builtin/hlsl/type_traits.hlsl"
 #include "nbl/builtin/hlsl/spirv_intrinsics/glsl.std.450.hlsl"
+#include "nbl/builtin/hlsl/concepts/core.hlsl"
+#include "nbl/builtin/hlsl/concepts/vector.hlsl"
+#include "nbl/builtin/hlsl/concepts/matrix.hlsl"
 
 namespace nbl 
 {
@@ -19,16 +22,33 @@ namespace glsl
 #ifndef __HLSL_VERSION
 
 // GLM Aliases
-template<typename genIUType>
-genIUType bitfieldExtract(genIUType Value, int Offset, int Bits)
+namespace impl
 {
-	return glm::bitfieldExtract<genIUType>(Value, Offset, Bits);
-}
+template<typename T NBL_STRUCT_CONSTRAINABLE>
+struct bitfieldInsert;
 
-template<typename genIUType>
-genIUType bitfieldInsert(genIUType const& Base, genIUType const& Insert, int Offset, int Bits)
+template<typename T>
+NBL_PARTIAL_REQ_TOP(concepts::Integral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> >= 4)
+struct bitfieldInsert<T NBL_PARTIAL_REQ_BOT(concepts::Integral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> >= 4) >
 {
-	return glm::bitfieldInsert<genIUType>(Base, Insert, Offset, Bits);
+    static T __call( T base, T insert, uint32_t offset, uint32_t bits )
+    {
+        return glm::bitfieldInsert<T>(base, insert, offset, bits);
+    }
+};
+
+template<typename T NBL_STRUCT_CONSTRAINABLE>
+struct bitfieldExtract;
+
+template<typename T>
+NBL_PARTIAL_REQ_TOP(concepts::Integral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> >= 4)
+struct bitfieldExtract<T NBL_PARTIAL_REQ_BOT(concepts::Integral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> >= 4) >
+{
+    static T __call( T val, uint32_t offsetBits, uint32_t numBits )
+    {
+        return glm::bitfieldExtract<T>(val, offsetBits, numBits);
+    }
+};
 }
 
 template<typename genIUType>
@@ -42,57 +62,66 @@ genIUType bitfieldReverse(genIUType const& Value)
 * Generic SPIR-V
 */
 
-// Fun fact: ideally atomics should detect the address space of `ptr` and narrow down the sync-scope properly
-// https://github.com/microsoft/DirectXShaderCompiler/issues/6508
-// Would need own meta-type/tagged-type to implement, without & and fancy operator overloads... not posssible
+// Each atomic has a reference form and a pointer form, see "Reference form and pointer form" in spirv_intrinsics/core.hlsl.
+// These wrappers always use Device scope and relaxed semantics.
 // TODO: we can template on `StorageClass` instead of Ptr_T then resolve the memory scope and semantics properly
+// reference form: `ptr` is the variable itself, e.g. `buf[i]`, `bufferPtr.Get().member`, or a groupshared variable with `T` given explicitly
 template<typename T>
 T atomicAdd(NBL_REF_ARG(T) ptr, T value)
 {
     return spirv::atomicIAdd<T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, value);
 }
-template<typename T, typename Ptr_T> // DXC Workaround
-enable_if_t<is_spirv_type_v<Ptr_T>, T> atomicAdd(Ptr_T ptr, T value)
+// pointer form: `ptr` is a pointer value, e.g. `bdaPtr.deref().__get_spv_ptr()`, a `vk::BufferPointer<T>` or a `pointer_t<spv::StorageClassWorkgroup, T>`
+template<typename T, typename Ptr_T>
+enable_if_t<spirv::is_pointer_v<Ptr_T>, T> atomicAdd(Ptr_T ptr, T value)
 {
     return spirv::atomicIAdd<T, Ptr_T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, value);
 }
+// reference form: `ptr` is the variable itself, e.g. `buf[i]`, `bufferPtr.Get().member`, or a groupshared variable with `T` given explicitly
 template<typename T>
 T atomicSub(NBL_REF_ARG(T) ptr, T value)
 {
     return spirv::atomicISub<T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, value);
 }
-template<typename T, typename Ptr_T> // DXC Workaround
-enable_if_t<is_spirv_type_v<Ptr_T>, T> atomicSub(Ptr_T ptr, T value)
+// pointer form: `ptr` is a pointer value, e.g. `bdaPtr.deref().__get_spv_ptr()`, a `vk::BufferPointer<T>` or a `pointer_t<spv::StorageClassWorkgroup, T>`
+template<typename T, typename Ptr_T>
+enable_if_t<spirv::is_pointer_v<Ptr_T>, T> atomicSub(Ptr_T ptr, T value)
 {
     return spirv::atomicISub<T, Ptr_T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, value);
 }
+// reference form: `ptr` is the variable itself, e.g. `buf[i]`, `bufferPtr.Get().member`, or a groupshared variable with `T` given explicitly
 template<typename T>
 T atomicAnd(NBL_REF_ARG(T) ptr, T value)
 {
     return spirv::atomicAnd<T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, value);
 }
-template<typename T, typename Ptr_T> // DXC Workaround
-enable_if_t<is_spirv_type_v<Ptr_T>, T> atomicAnd(Ptr_T ptr, T value)
+// pointer form: `ptr` is a pointer value, e.g. `bdaPtr.deref().__get_spv_ptr()`, a `vk::BufferPointer<T>` or a `pointer_t<spv::StorageClassWorkgroup, T>`
+template<typename T, typename Ptr_T>
+enable_if_t<spirv::is_pointer_v<Ptr_T>, T> atomicAnd(Ptr_T ptr, T value)
 {
     return spirv::atomicAnd<T, Ptr_T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, value);
 }
+// reference form: `ptr` is the variable itself, e.g. `buf[i]`, `bufferPtr.Get().member`, or a groupshared variable with `T` given explicitly
 template<typename T>
 T atomicOr(NBL_REF_ARG(T) ptr, T value)
 {
     return spirv::atomicOr<T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, value);
 }
-template<typename T, typename Ptr_T> // DXC Workaround
-enable_if_t<is_spirv_type_v<Ptr_T>, T> atomicOr(Ptr_T ptr, T value)
+// pointer form: `ptr` is a pointer value, e.g. `bdaPtr.deref().__get_spv_ptr()`, a `vk::BufferPointer<T>` or a `pointer_t<spv::StorageClassWorkgroup, T>`
+template<typename T, typename Ptr_T>
+enable_if_t<spirv::is_pointer_v<Ptr_T>, T> atomicOr(Ptr_T ptr, T value)
 {
     return spirv::atomicOr<T, Ptr_T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, value);
 }
+// reference form: `ptr` is the variable itself, e.g. `buf[i]`, `bufferPtr.Get().member`, or a groupshared variable with `T` given explicitly
 template<typename T>
 T atomicXor(NBL_REF_ARG(T) ptr, T value)
 {
     return spirv::atomicXor<T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, value);
 }
-template<typename T, typename Ptr_T> // DXC Workaround
-enable_if_t<is_spirv_type_v<Ptr_T>, T> atomicXor(Ptr_T ptr, T value)
+// pointer form: `ptr` is a pointer value, e.g. `bdaPtr.deref().__get_spv_ptr()`, a `vk::BufferPointer<T>` or a `pointer_t<spv::StorageClassWorkgroup, T>`
+template<typename T, typename Ptr_T>
+enable_if_t<spirv::is_pointer_v<Ptr_T>, T> atomicXor(Ptr_T ptr, T value)
 {
     return spirv::atomicXor<T, Ptr_T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, value);
 }
@@ -106,23 +135,27 @@ T atomicMax(NBL_REF_ARG(T) ptr, T value)
 {
 }
 */
+// reference form: `ptr` is the variable itself, e.g. `buf[i]`, `bufferPtr.Get().member`, or a groupshared variable with `T` given explicitly
 template<typename T>
 T atomicExchange(NBL_REF_ARG(T) ptr, T value)
 {
     return spirv::atomicExchange<T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, value);
 }
-template<typename T, typename Ptr_T> // DXC Workaround
-enable_if_t<is_spirv_type_v<Ptr_T>, T> atomicExchange(Ptr_T ptr, T value)
+// pointer form: `ptr` is a pointer value, e.g. `bdaPtr.deref().__get_spv_ptr()`, a `vk::BufferPointer<T>` or a `pointer_t<spv::StorageClassWorkgroup, T>`
+template<typename T, typename Ptr_T>
+enable_if_t<spirv::is_pointer_v<Ptr_T>, T> atomicExchange(Ptr_T ptr, T value)
 {
     return spirv::atomicExchange<T, Ptr_T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, value);
 }
+// reference form: `ptr` is the variable itself, e.g. `buf[i]`, `bufferPtr.Get().member`, or a groupshared variable with `T` given explicitly
 template<typename T>
 T atomicCompSwap(NBL_REF_ARG(T) ptr, T comparator, T value)
 {
     return spirv::atomicCompareExchange<T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, spv::MemorySemanticsMaskNone, value, comparator);
 }
-template<typename T, typename Ptr_T> // DXC Workaround
-enable_if_t<is_spirv_type_v<Ptr_T>, T> atomicCompSwap(Ptr_T ptr, T comparator, T value)
+// pointer form: `ptr` is a pointer value, e.g. `bdaPtr.deref().__get_spv_ptr()`, a `vk::BufferPointer<T>` or a `pointer_t<spv::StorageClassWorkgroup, T>`
+template<typename T, typename Ptr_T>
+enable_if_t<spirv::is_pointer_v<Ptr_T>, T> atomicCompSwap(Ptr_T ptr, T comparator, T value)
 {
     return spirv::atomicCompareExchange<T, Ptr_T>(ptr, spv::ScopeDevice, spv::MemorySemanticsMaskNone, spv::MemorySemanticsMaskNone, value, comparator);
 }
@@ -181,21 +214,25 @@ void memoryBarrierShared() {
 namespace impl 
 {
 
-template<typename T, bool isSigned, bool isIntegral>
-struct bitfieldExtract {};
+template<typename T NBL_STRUCT_CONSTRAINABLE>
+struct bitfieldInsert;
 
-template<typename T, bool isSigned>
-struct bitfieldExtract<T, isSigned, false>
+template<typename T>
+NBL_PARTIAL_REQ_TOP(concepts::Integral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> >= 4)
+struct bitfieldInsert<T NBL_PARTIAL_REQ_BOT(concepts::Integral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> >= 4) >
 {
-    static T __call( T val, uint32_t offsetBits, uint32_t numBits )
+    static T __call( T base, T insert, uint32_t offset, uint32_t bits )
     {
-        static_assert( is_integral<T>::value, "T is not an integral type!" );
-        return val;
+        return spirv::bitFieldInsert<T>(base, insert, offset, bits);
     }
 };
 
+template<typename T NBL_STRUCT_CONSTRAINABLE>
+struct bitfieldExtract;
+
 template<typename T>
-struct bitfieldExtract<T, true, true>
+NBL_PARTIAL_REQ_TOP(concepts::SignedIntegral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> >= 4)
+struct bitfieldExtract<T NBL_PARTIAL_REQ_BOT(concepts::SignedIntegral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> >= 4) >
 {
     static T __call( T val, uint32_t offsetBits, uint32_t numBits )
     {
@@ -204,7 +241,8 @@ struct bitfieldExtract<T, true, true>
 };
 
 template<typename T>
-struct bitfieldExtract<T, false, true>
+NBL_PARTIAL_REQ_TOP(concepts::UnsignedIntegral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> >= 4)
+struct bitfieldExtract<T NBL_PARTIAL_REQ_BOT(concepts::UnsignedIntegral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> >= 4) >
 {
     static T __call( T val, uint32_t offsetBits, uint32_t numBits )
     {
@@ -215,24 +253,177 @@ struct bitfieldExtract<T, false, true>
 } //namespace impl
 
 template<typename T>
-T bitfieldExtract( T val, uint32_t offsetBits, uint32_t numBits )
-{
-    return impl::bitfieldExtract<T, is_signed<T>::value, is_integral<T>::value>::__call(val,offsetBits,numBits);
-}
-
-template<typename T>
-T bitfieldInsert(T base, T insert, uint32_t offset, uint32_t bits)
-{
-    return spirv::bitFieldInsert<T>(base, insert, offset, bits);
-}
-
-template<typename T>
 T bitfieldReverse(T value)
 {
     return spirv::bitReverse<T>(value);
 }
 
 #endif
+
+namespace impl 
+{
+template<typename T>
+NBL_PARTIAL_REQ_TOP(concepts::Integral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> == 2)
+struct bitfieldInsert<T NBL_PARTIAL_REQ_BOT(concepts::Integral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> == 2) >
+{
+    static T __call( T base, T insert, uint32_t offset, uint32_t bits )
+    {
+        const T mask = (_static_cast<T>(1u) << bits) - _static_cast<T>(1u);
+        const T shifted_mask = mask << offset;
+        return (base & ~shifted_mask) | ((insert & mask) << T(offset));
+    }
+};
+
+template<typename T>
+NBL_PARTIAL_REQ_TOP(concepts::SignedIntegral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> == 2)
+struct bitfieldExtract<T NBL_PARTIAL_REQ_BOT(concepts::SignedIntegral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> == 2) >
+{
+    static T __call( T val, uint32_t offsetBits, uint32_t numBits )
+    {
+        const T ret = (val >> T(offsetBits)) & T((T(1u) << numBits) - T(1u));
+        if (ret & (T(1u) << (numBits-1u)))
+            ret |= T(~0ull) << numBits;
+        return ret;
+    }
+};
+
+template<typename T>
+NBL_PARTIAL_REQ_TOP(concepts::UnsignedIntegral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> == 2)
+struct bitfieldExtract<T NBL_PARTIAL_REQ_BOT(concepts::UnsignedIntegral<typename vector_traits<T>::scalar_type> && size_of_v<typename vector_traits<T>::scalar_type> == 2) >
+{
+    static T __call( T val, uint32_t offsetBits, uint32_t numBits )
+    {
+        return (val >> T(offsetBits)) & T((T(1u) << numBits) - T(1u));
+    }
+};
+}
+
+template<typename T>
+T bitfieldInsert(T base, T insert, uint32_t offset, uint32_t bits)
+{
+    return impl::bitfieldInsert<T>::__call(base, insert, offset, bits);
+}
+
+template<typename T>
+T bitfieldExtract( T val, uint32_t offsetBits, uint32_t numBits )
+{
+    return impl::bitfieldExtract<T>::__call(val, offsetBits, numBits);
+}
+
+namespace impl
+{
+template<typename T NBL_STRUCT_CONSTRAINABLE>
+struct equal_helper;
+
+template<typename T NBL_STRUCT_CONSTRAINABLE>
+struct notEqual_helper;
+
+#ifdef __HLSL_VERSION
+
+template<typename Vectorial>
+NBL_PARTIAL_REQ_TOP(spirv::EqualIntrinsicCallable<Vectorial> && concepts::Vectorial<Vectorial> && concepts::Integral<Vectorial>)
+struct equal_helper<Vectorial NBL_PARTIAL_REQ_BOT(spirv::EqualIntrinsicCallable<Vectorial> && concepts::Vectorial<Vectorial> && concepts::Integral<Vectorial>) >
+{
+    using return_t = vector<bool, vector_traits<Vectorial>::Dimension>;
+
+    static return_t __call(const Vectorial lhs, const Vectorial rhs)
+    {
+        return spirv::IEqual<Vectorial>(lhs, rhs);
+    }
+};
+
+template<typename Vectorial>
+NBL_PARTIAL_REQ_TOP(spirv::EqualIntrinsicCallable<Vectorial> && concepts::Vectorial<Vectorial> && concepts::FloatingPoint<Vectorial>)
+struct equal_helper<Vectorial NBL_PARTIAL_REQ_BOT(spirv::EqualIntrinsicCallable<Vectorial> && concepts::Vectorial<Vectorial> && concepts::FloatingPoint<Vectorial>) >
+{
+    using return_t = vector<bool, vector_traits<Vectorial>::Dimension>;
+
+    static return_t __call(const Vectorial lhs, const Vectorial rhs)
+    {
+        return spirv::FOrdEqual<Vectorial>(lhs, rhs);
+    }
+};
+
+template<typename Vectorial>
+NBL_PARTIAL_REQ_TOP(spirv::NotEqualIntrinsicCallable<Vectorial> && concepts::Vectorial<Vectorial> && concepts::Integral<Vectorial>)
+struct notEqual_helper<Vectorial NBL_PARTIAL_REQ_BOT(spirv::NotEqualIntrinsicCallable<Vectorial> && concepts::Vectorial<Vectorial> && concepts::Integral<Vectorial>) >
+{
+    using return_t = vector<bool, vector_traits<Vectorial>::Dimension>;
+
+    static return_t __call(const Vectorial lhs, const Vectorial rhs)
+    {
+        return spirv::INotEqual<Vectorial>(lhs, rhs);
+    }
+};
+
+template<typename Vectorial>
+NBL_PARTIAL_REQ_TOP(spirv::NotEqualIntrinsicCallable<Vectorial> && concepts::Vectorial<Vectorial> && concepts::FloatingPoint<Vectorial>)
+struct notEqual_helper<Vectorial NBL_PARTIAL_REQ_BOT(spirv::NotEqualIntrinsicCallable<Vectorial> && concepts::Vectorial<Vectorial> && concepts::FloatingPoint<Vectorial>) >
+{
+    using return_t = vector<bool, vector_traits<Vectorial>::Dimension>;
+
+    static return_t __call(const Vectorial lhs, const Vectorial rhs)
+    {
+        return spirv::FOrdNotEqual<Vectorial>(lhs, rhs);
+    }
+};
+
+#else
+
+template<typename Vectorial>
+NBL_PARTIAL_REQ_TOP(concepts::Vectorial<Vectorial>)
+struct equal_helper<Vectorial NBL_PARTIAL_REQ_BOT(concepts::Vectorial<Vectorial>) >
+{
+    using return_t = vector<bool, vector_traits<Vectorial>::Dimension>;
+
+    static return_t __call(const Vectorial lhs, const Vectorial rhs)
+    {
+        using traits = hlsl::vector_traits<Vectorial>;
+		array_get<Vectorial, typename traits::scalar_type> getter;
+		array_set<return_t, bool> setter;
+
+		return_t output;
+		for (uint32_t i = 0; i < traits::Dimension; ++i)
+            setter(output, i, getter(lhs, i) == getter(rhs, i));
+
+        return output;
+    }
+};
+
+template<typename Vectorial>
+NBL_PARTIAL_REQ_TOP(concepts::Vectorial<Vectorial>)
+struct notEqual_helper<Vectorial NBL_PARTIAL_REQ_BOT(concepts::Vectorial<Vectorial>) >
+{
+    using return_t = vector<bool, vector_traits<Vectorial>::Dimension>;
+
+    static return_t __call(const Vectorial lhs, const Vectorial rhs)
+    {
+        using traits = hlsl::vector_traits<Vectorial>;
+		array_get<Vectorial, typename traits::scalar_type> getter;
+		array_set<return_t, bool> setter;
+
+		return_t output;
+		for (uint32_t i = 0; i < traits::Dimension; ++i)
+            setter(output, i, getter(lhs, i) != getter(rhs, i));
+
+        return output;
+    }
+};
+
+#endif
+}
+
+template<typename T>
+inline vector<bool,vector_traits<T>::Dimension> equal(NBL_CONST_REF_ARG(T) x, NBL_CONST_REF_ARG(T) y)
+{
+	return impl::equal_helper<T>::__call(x, y);
+}
+
+template<typename T>
+inline vector<bool,vector_traits<T>::Dimension> notEqual(NBL_CONST_REF_ARG(T) x, NBL_CONST_REF_ARG(T) y)
+{
+	return impl::notEqual_helper<T>::__call(x, y);
+}
 
 }
 }

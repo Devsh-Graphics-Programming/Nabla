@@ -1,9 +1,9 @@
-// Copyright (C) 2018-2020 - DevSH Graphics Programming Sp. z O.O.
+// Copyright (C) 2018-2026 - DevSH Graphics Programming Sp. z O.O.
 // This file is part of the "Nabla Engine".
 // For conditions of distribution and use, see copyright notice in nabla.h
+#ifndef _NBL_CORE_TYPES_H_INCLUDED_
+#define _NBL_CORE_TYPES_H_INCLUDED_
 
-#ifndef __NBL_CORE_TYPES_H_INCLUDED__
-#define __NBL_CORE_TYPES_H_INCLUDED__
 
 #include "nbl/core/decl/compile_config.h"
 
@@ -22,14 +22,14 @@
 #include <vector>
 #include <utility>
 #include <iterator>
-#include <parallel-hashmap/parallel_hashmap/phmap.h>
+#include <gtl/phmap.hpp>
 
 #include "nbl/core/memory/new_delete.h"
 
 #include "nbl/core/alloc/aligned_allocator.h"
-#include "nbl/core/alloc/aligned_allocator_adaptor.h"
 
 #include <mutex>
+
 
 namespace nbl::core
 {
@@ -38,6 +38,7 @@ template<typename Compared, typename T>
 using add_const_if_const_t = std::conditional_t<std::is_const_v<Compared>,std::add_const_t<T>,T>;
 
 
+// TODO: deprecate and replace with `refctd_memory_resource` whnever possible
 template<typename T>
 using allocator = _NBL_DEFAULT_ALLOCATOR_METATYPE<T>;
 
@@ -62,7 +63,7 @@ template<typename K, class Compare=std::less<K>, class Allocator=allocator<K> >
 using set = std::set<K,Compare,Allocator>;
 
 template<typename K,typename T, class Hash=std::hash<K>, class KeyEqual=std::equal_to<K>, class Allocator=allocator<std::pair<const K,T> > >
-using unordered_map = phmap::flat_hash_map<K,T,Hash,KeyEqual,Allocator>;
+using unordered_map = gtl::flat_hash_map<K, T, Hash, KeyEqual, Allocator>;
 //
 template<class Key,class T,class Hash,class KeyEqual,class Alloc,class Pred>
 unordered_map<Key,T,Hash,KeyEqual,Alloc>::size_type erase_if(unordered_map<Key,T,Hash,KeyEqual,Alloc>& c, Pred pred)
@@ -84,7 +85,7 @@ using unordered_multimap = std::unordered_multimap<K,T,Hash,KeyEqual,Allocator>;
 template<typename K, class Hash=std::hash<K>, class KeyEqual=std::equal_to<K>, class Allocator=allocator<K> >
 using unordered_multiset = std::unordered_multiset<K,Hash,KeyEqual,Allocator>;
 template<typename K, class Hash=std::hash<K>, class KeyEqual=std::equal_to<K>, class Allocator=allocator<K> >
-using unordered_set = phmap::flat_hash_set<K,Hash,KeyEqual,Allocator>;
+using unordered_set = gtl::flat_hash_set<K,Hash,KeyEqual,Allocator>;
 
 
 template<typename T, class Allocator=allocator<T> >

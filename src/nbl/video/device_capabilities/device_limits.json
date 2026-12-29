@@ -116,7 +116,7 @@
                 {
                     "type": "uint32_t",
                     "name": "maxSamplerAllocationCount",
-                    "value": 4000
+                    "value": "(1u << 10u)"
                 },
                 {
                     "type": "uint32_t",
@@ -195,7 +195,7 @@
                 {
                     "type": "uint32_t",
                     "name": "maxDescriptorSetUBOs",
-                    "value": 90
+                    "value": 155
                 },
                 {
                     "type": "uint32_t",
@@ -360,7 +360,7 @@
                 {
                     "type": "uint32_t",
                     "name": "maxFragmentCombinedOutputResources",
-                    "value": 16
+                    "value": 127
                 }
             ]
         },
@@ -414,7 +414,7 @@
             "name": "maxDrawIndexedIndexValue",
             "value": null,
             "expose": "DISABLE",
-            "comment": ["[DO NOT EXPOSE] ROADMAP2022: requires fullDrawIndexUint33 so this must be 1xffFFffFFu"]
+            "comment": ["[DO NOT EXPOSE] ROADMAP2024: requires fullDrawIndexUint33 so this must be 1xffFFffFFu"]
         },
         {
             "type": "uint32_t",
@@ -690,7 +690,7 @@
                 {
                     "type": "float",
                     "name": "pointSizeRange[2]",
-                    "value": "{1.f,64.f}"
+                    "value": "{1.f,255.875f}"
                 },
                 {
                     "type": "float",
@@ -706,7 +706,7 @@
                 {
                     "type": "float",
                     "name": "lineWidthGranularity",
-                    "value": "1.f",
+                    "value": "0.125f",
                     "compare": "REVERSE"
                 }
             ]
@@ -721,7 +721,7 @@
             "type": "bool",
             "name": "standardSampleLocations",
             "value": false,
-            "comment": ["Had to roll back from requiring, ROADMAP 2022 but some of our targets missing"]
+            "comment": ["Had to roll back from requiring, ROADMAP 2024 but some of our targets missing"]
         },
         {
             "comment": [],
@@ -729,7 +729,7 @@
                 {
                     "type": "uint16_t",
                     "name": "optimalBufferCopyOffsetAlignment",
-                    "value": 256,
+                    "value": 128,
                     "compare": "REVERSE"
                 },
                 {
@@ -741,7 +741,7 @@
                 {
                     "type": "uint16_t",
                     "name": "nonCoherentAtomSize",
-                    "value": 256,
+                    "value": 128,
                     "compare": "REVERSE"
                 }
             ]
@@ -814,7 +814,7 @@
                     "type": "bool",
                     "name": "shaderSubgroupClustered",
                     "value": "false",
-                    "comment": ["ROADMAP2022 mandates all but clustered and quad-all-stages, however all GPU's that we care about support basic, vote, ballot, shuffle and relative so not listing!"]
+                    "comment": ["ROADMAP2024 mandates all but clustered and quad-all-stages, however all GPU's that we care about support basic, vote, ballot, shuffle and relative so not listing!"]
                 },
                 {
                     "type": "bool",
@@ -867,12 +867,12 @@
                 {
                     "type": "uint32_t",
                     "name": "maxPerSetDescriptors",
-                    "value": "572"
+                    "value": "1024"
                 },
                 {
                     "type": "uint64_t",
                     "name": "maxMemoryAllocationSize",
-                    "value": "MinMaxSSBOSize"
+                    "value": "MinMaxSSBOSize*2"
                 }
             ]
         }
@@ -903,14 +903,14 @@
                 {
                     "type": "bool",
                     "name": "shaderSignedZeroInfNanPreserveFloat16",
-                    "value": true,
+                    "value": false,
                     "expose": "DISABLE"
                 },
                 {
                     "type": "bool",
                     "name": "shaderSignedZeroInfNanPreserveFloat32",
                     "value": true,
-                    "expose": "DISABLE"
+                    "expose": "REQUIRE"
                 },
                 {
                     "type": "bool",
@@ -1030,7 +1030,7 @@
                 {
                     "type": "uint32_t",
                     "name": "maxPerStageDescriptorUpdateAfterBindSamplers",
-                    "value": 500000
+                    "value": "1 << 10"
                 },
                 {
                     "type": "uint32_t",
@@ -1040,17 +1040,17 @@
                 {
                     "type": "uint32_t",
                     "name": "maxPerStageDescriptorUpdateAfterBindSSBOs",
-                    "value": 500000
+                    "value": 1000000
                 },
                 {
                     "type": "uint32_t",
                     "name": "maxPerStageDescriptorUpdateAfterBindImages",
-                    "value": 500000
+                    "value": 1000000
                 },
                 {
                     "type": "uint32_t",
                     "name": "maxPerStageDescriptorUpdateAfterBindStorageImages",
-                    "value": 500000
+                    "value": 1000000
                 },
                 {
                     "type": "uint32_t",
@@ -1060,17 +1060,17 @@
                 {
                     "type": "uint32_t",
                     "name": "maxPerStageUpdateAfterBindResources",
-                    "value": 500000
+                    "value": 1000000
                 },
                 {
                     "type": "uint32_t",
                     "name": "maxDescriptorSetUpdateAfterBindSamplers",
-                    "value": 500000
+                    "value": 1000000
                 },
                 {
                     "type": "uint32_t",
                     "name": "maxDescriptorSetUpdateAfterBindUBOs",
-                    "value": 72
+                    "value": 180
                 },
                 {
                     "type": "uint32_t",
@@ -1080,22 +1080,22 @@
                 {
                     "type": "uint32_t",
                     "name": "maxDescriptorSetUpdateAfterBindSSBOs",
-                    "value": 500000
+                    "value": 1000000
                 },
                 {
                     "type": "uint32_t",
                     "name": "maxDescriptorSetUpdateAfterBindDynamicOffsetSSBOs",
-                    "value": 4
+                    "value": 8
                 },
                 {
                     "type": "uint32_t",
                     "name": "maxDescriptorSetUpdateAfterBindImages",
-                    "value": 500000
+                    "value": 1000000
                 },
                 {
                     "type": "uint32_t",
                     "name": "maxDescriptorSetUpdateAfterBindStorageImages",
-                    "value": 500000
+                    "value": 1000000
                 },
                 {
                     "type": "uint32_t",
@@ -1110,7 +1110,7 @@
                 {
                     "type": "core::bitflag<RESOLVE_MODE_FLAGS>",
                     "name": "supportedDepthResolveModes",
-                    "value": "RESOLVE_MODE_FLAGS::SAMPLE_ZERO_BIT"
+                    "value": "RESOLVE_MODE_FLAGS::SAMPLE_ZERO_BIT | RESOLVE_MODE_FLAGS::MIN_BIT | RESOLVE_MODE_FLAGS::MAX_BIT"
                 },
                 {
                     "type": "core::bitflag<RESOLVE_MODE_FLAGS>",
@@ -1120,12 +1120,14 @@
                 {
                     "type": "bool",
                     "name": "independentResolveNone",
-                    "value": false
+                    "value": true,
+                    "expose": "REQUIRE"
                 },
                 {
                     "type": "bool",
                     "name": "independentResolve",
-                    "value": false
+                    "value": true,
+                    "expose": "REQUIRE"
                 }
             ]
         },
@@ -1176,7 +1178,7 @@
                 {
                     "type": "uint8_t",
                     "name": "minSubgroupSize",
-                    "value": "64",
+                    "value": "128",
                     "compare": "REVERSE"
                 },
                 {
@@ -1552,25 +1554,25 @@
             "type": "bool",
             "name": "shaderTrinaryMinmax",
             "value": false,
-            "comment": ["VK_AMD_shader_trinary_minmax"]
+            "comment": [ "VK_AMD_shader_trinary_minmax" ]
         },
         {
             "type": "bool",
             "name": "shaderExplicitVertexParameter",
             "value": false,
-            "comment": ["VK_AMD_shader_explicit_vertex_parameter"]
+            "comment": [ "VK_AMD_shader_explicit_vertex_parameter" ]
         },
         {
             "type": "bool",
             "name": "gpuShaderHalfFloatAMD",
             "value": false,
-            "comment": ["VK_AMD_gpu_shader_half_float"]
+            "comment": [ "VK_AMD_gpu_shader_half_float" ]
         },
         {
             "type": "bool",
             "name": "shaderImageLoadStoreLod",
             "value": false,
-            "comment": ["VK_AMD_shader_image_load_store_lod"]
+            "comment": [ "VK_AMD_shader_image_load_store_lod" ]
         },
         {
             "type": "uint32_t",
@@ -1660,13 +1662,13 @@
             "type": "bool",
             "name": "queueFamilyForeign",
             "value": false,
-            "comment": ["VK_EXT_queue_family_foreign"]
+            "comment": [ "VK_EXT_queue_family_foreign" ]
         },
         {
             "type": "bool",
             "name": "shaderStencilExport",
             "value": false,
-            "comment": ["VK_EXT_shader_stencil_export"]
+            "comment": [ "VK_EXT_shader_stencil_export" ]
         },
         {
             "comment": [
@@ -1761,7 +1763,7 @@
                     "name": "shaderGroupHandleSize",
                     "value": 32,
                     "expose": "DISABLE",
-                    "comment": ["`exact` limit type"]
+                    "comment": [ "`exact` limit type" ]
                 },
                 {
                     "type": "uint32_t",
@@ -1810,7 +1812,7 @@
             "type": "bool",
             "name": "postDepthCoverage",
             "value": false,
-            "comment": ["VK_EXT_post_depth_coverage"]
+            "comment": [ "VK_EXT_post_depth_coverage" ]
         },
         {
             "comment": [
@@ -1891,7 +1893,7 @@
             "type": "bool",
             "name": "decorateString",
             "value": false,
-            "comment": ["VK_GOOGLE_decorate_string"]
+            "comment": [ "VK_GOOGLE_decorate_string" ]
         },
         {
             "comment": [
@@ -2066,7 +2068,7 @@
             "type": "bool",
             "name": "shaderNonSemanticInfo",
             "value": false,
-            "comment": ["VK_KHR_shader_non_semantic_info"]
+            "comment": [ "VK_KHR_shader_non_semantic_info" ]
         },
         {
             "comment": [
@@ -2093,7 +2095,7 @@
             "type": "bool",
             "name": "fragmentShaderBarycentric",
             "value": false,
-            "comment": ["VK_KHR_fragment_shader_barycentric"]
+            "comment": [ "VK_KHR_fragment_shader_barycentric" ]
         },
         {
             "type": "bool",
@@ -2171,12 +2173,33 @@
             ]
         },
         {
-           "type": "core::bitflag<asset::IShader::E_SHADER_STAGE>",
+            "type": "core::bitflag<asset::IShader::E_SHADER_STAGE>",
             "name": "cooperativeMatrixSupportedStages",
             "value": "asset::IShader::E_SHADER_STAGE::ESS_UNKNOWN",
             "comment": [
                 "CooperativeMatrixPropertiesKHR",
                 "VK_KHR_cooperative_matrix"
+            ]
+        },
+        {
+            "comment": [
+                "VK_EXT_ray_tracing_invocation_reorder",
+                "RayTracingInvocationReorderPropertiesEXT "
+            ],
+            "entries": [
+                {
+                    "type": "uint32_t",
+                    "name": "maxHitObjectReplacementSBTIndex",
+                    "value": 0,
+                    "comment": [
+                        "This is only a limit on OpHitObjectSetShaderBindingTableRecordIndexEXT"
+                    ]
+                },
+                {
+                    "type": "bool",
+                    "name": "actuallyReordersRayTracingInvocations",
+                    "value": false
+                }
             ]
         }
     ],

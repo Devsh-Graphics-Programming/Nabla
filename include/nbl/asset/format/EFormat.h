@@ -410,58 +410,58 @@ inline hlsl::uint32_t3 getBlockDimensions(asset::E_FORMAT _fmt)
     case EF_EAC_R11_SNORM_BLOCK:
     case EF_EAC_R11G11_UNORM_BLOCK:
     case EF_EAC_R11G11_SNORM_BLOCK:
-        return hlsl::uint32_t4(4u, 4u, 1u, 1u);
+        return hlsl::uint32_t3(4u, 4u, 1u);
     case EF_ASTC_5x4_UNORM_BLOCK:
     case EF_ASTC_5x4_SRGB_BLOCK:
-        return hlsl::uint32_t4(5u, 4u, 1u, 1u);
+        return hlsl::uint32_t3(5u, 4u, 1u);
     case EF_ASTC_5x5_UNORM_BLOCK:
     case EF_ASTC_5x5_SRGB_BLOCK:
-        return hlsl::uint32_t4(5u, 5u, 1u, 1u);
+        return hlsl::uint32_t3(5u, 5u, 1u);
     case EF_ASTC_6x5_UNORM_BLOCK:
     case EF_ASTC_6x5_SRGB_BLOCK:
-        return hlsl::uint32_t4(6u, 5u, 1u, 1u);
+        return hlsl::uint32_t3(6u, 5u, 1u);
     case EF_ASTC_6x6_UNORM_BLOCK:
     case EF_ASTC_6x6_SRGB_BLOCK:
-        return hlsl::uint32_t4(6u, 6u, 1u, 1u);
+        return hlsl::uint32_t3(6u, 6u, 1u);
     case EF_ASTC_8x5_UNORM_BLOCK:
     case EF_ASTC_8x5_SRGB_BLOCK:
-        return hlsl::uint32_t4(8u, 5u, 1u, 1u);
+        return hlsl::uint32_t3(8u, 5u, 1u);
     case EF_ASTC_8x6_UNORM_BLOCK:
     case EF_ASTC_8x6_SRGB_BLOCK:
-        return hlsl::uint32_t4(8u, 6u, 1u, 1u);
+        return hlsl::uint32_t3(8u, 6u, 1u);
     case EF_ASTC_8x8_UNORM_BLOCK:
     case EF_ASTC_8x8_SRGB_BLOCK:
-        return hlsl::uint32_t4(8u, 8u, 1u, 1u);
+        return hlsl::uint32_t3(8u, 8u, 1u);
     case EF_ASTC_10x5_UNORM_BLOCK:
     case EF_ASTC_10x5_SRGB_BLOCK:
-        return hlsl::uint32_t4(10u, 5u, 1u, 1u);
+        return hlsl::uint32_t3(10u, 5u, 1u);
     case EF_ASTC_10x6_UNORM_BLOCK:
     case EF_ASTC_10x6_SRGB_BLOCK:
-        return hlsl::uint32_t4(10u, 6u, 1u, 1u);
+        return hlsl::uint32_t3(10u, 6u, 1u);
     case EF_ASTC_10x8_UNORM_BLOCK:
     case EF_ASTC_10x8_SRGB_BLOCK:
-        return hlsl::uint32_t4(10u, 8u, 1u, 1u);
+        return hlsl::uint32_t3(10u, 8u, 1u);
     case EF_ASTC_10x10_UNORM_BLOCK:
     case EF_ASTC_10x10_SRGB_BLOCK:
-        return hlsl::uint32_t4(10u, 10u, 1u, 1u);
+        return hlsl::uint32_t3(10u, 10u, 1u);
     case EF_ASTC_12x10_UNORM_BLOCK:
     case EF_ASTC_12x10_SRGB_BLOCK:
-        return hlsl::uint32_t4(12u, 10u, 1u, 1u);
+        return hlsl::uint32_t3(12u, 10u, 1u);
     case EF_ASTC_12x12_UNORM_BLOCK:
     case EF_ASTC_12x12_SRGB_BLOCK:
-        return hlsl::uint32_t4(12u, 12u, 1u, 1u);
+        return hlsl::uint32_t3(12u, 12u, 1u);
     case EF_PVRTC1_2BPP_UNORM_BLOCK_IMG:
     case EF_PVRTC2_2BPP_SRGB_BLOCK_IMG:
     case EF_PVRTC2_2BPP_UNORM_BLOCK_IMG:
     case EF_PVRTC1_2BPP_SRGB_BLOCK_IMG:
-        return hlsl::uint32_t4(8u, 4u, 1u, 1u);
+        return hlsl::uint32_t3(8u, 4u, 1u);
     case EF_PVRTC1_4BPP_UNORM_BLOCK_IMG:
     case EF_PVRTC2_4BPP_UNORM_BLOCK_IMG:
     case EF_PVRTC1_4BPP_SRGB_BLOCK_IMG:
     case EF_PVRTC2_4BPP_SRGB_BLOCK_IMG:
-        return hlsl::uint32_t4(4u, 4u, 1u, 1u);
+        return hlsl::uint32_t3(4u, 4u, 1u);
     default:
-        return hlsl::uint32_t4(1u);
+        return hlsl::uint32_t3(1u);
     }
 }
 template<asset::E_FORMAT _fmt>
@@ -497,58 +497,58 @@ const hlsl::uint32_t3 getBlockDimensions()
     case EF_EAC_R11_SNORM_BLOCK:
     case EF_EAC_R11G11_UNORM_BLOCK:
     case EF_EAC_R11G11_SNORM_BLOCK:
-        return hlsl::uint32_t4(4u, 4u, 1u, 1u);
+        return hlsl::uint32_t3(4u, 4u, 1u);
     case EF_ASTC_5x4_UNORM_BLOCK:
     case EF_ASTC_5x4_SRGB_BLOCK:
-        return hlsl::uint32_t4(5u, 4u, 1u, 1u);
+        return hlsl::uint32_t3(5u, 4u, 1u);
     case EF_ASTC_5x5_UNORM_BLOCK:
     case EF_ASTC_5x5_SRGB_BLOCK:
-        return hlsl::uint32_t4(5u, 5u, 1u, 1u);
+        return hlsl::uint32_t3(5u, 5u, 1u);
     case EF_ASTC_6x5_UNORM_BLOCK:
     case EF_ASTC_6x5_SRGB_BLOCK:
-        return hlsl::uint32_t4(6u, 5u, 1u, 1u);
+        return hlsl::uint32_t3(6u, 5u, 1u);
     case EF_ASTC_6x6_UNORM_BLOCK:
     case EF_ASTC_6x6_SRGB_BLOCK:
-        return hlsl::uint32_t4(6u, 6u, 1u, 1u);
+        return hlsl::uint32_t3(6u, 6u, 1u);
     case EF_ASTC_8x5_UNORM_BLOCK:
     case EF_ASTC_8x5_SRGB_BLOCK:
-        return hlsl::uint32_t4(8u, 5u, 1u, 1u);
+        return hlsl::uint32_t3(8u, 5u, 1u);
     case EF_ASTC_8x6_UNORM_BLOCK:
     case EF_ASTC_8x6_SRGB_BLOCK:
-        return hlsl::uint32_t4(8u, 6u, 1u, 1u);
+        return hlsl::uint32_t3(8u, 6u, 1u);
     case EF_ASTC_8x8_UNORM_BLOCK:
     case EF_ASTC_8x8_SRGB_BLOCK:
-        return hlsl::uint32_t4(8u, 8u, 1u, 1u);
+        return hlsl::uint32_t3(8u, 8u, 1u);
     case EF_ASTC_10x5_UNORM_BLOCK:
     case EF_ASTC_10x5_SRGB_BLOCK:
-        return hlsl::uint32_t4(10u, 5u, 1u, 1u);
+        return hlsl::uint32_t3(10u, 5u, 1u);
     case EF_ASTC_10x6_UNORM_BLOCK:
     case EF_ASTC_10x6_SRGB_BLOCK:
-        return hlsl::uint32_t4(10u, 6u, 1u, 1u);
+        return hlsl::uint32_t3(10u, 6u, 1u);
     case EF_ASTC_10x8_UNORM_BLOCK:
     case EF_ASTC_10x8_SRGB_BLOCK:
-        return hlsl::uint32_t4(10u, 8u, 1u, 1u);
+        return hlsl::uint32_t3(10u, 8u, 1u);
     case EF_ASTC_10x10_UNORM_BLOCK:
     case EF_ASTC_10x10_SRGB_BLOCK:
-        return hlsl::uint32_t4(10u, 10u, 1u, 1u);
+        return hlsl::uint32_t3(10u, 10u, 1u);
     case EF_ASTC_12x10_UNORM_BLOCK:
     case EF_ASTC_12x10_SRGB_BLOCK:
-        return hlsl::uint32_t4(12u, 10u, 1u, 1u);
+        return hlsl::uint32_t3(12u, 10u, 1u);
     case EF_ASTC_12x12_UNORM_BLOCK:
     case EF_ASTC_12x12_SRGB_BLOCK:
-        return hlsl::uint32_t4(12u, 12u, 1u, 1u);
+        return hlsl::uint32_t3(12u, 12u, 1u);
     case EF_PVRTC1_2BPP_UNORM_BLOCK_IMG:
     case EF_PVRTC2_2BPP_SRGB_BLOCK_IMG:
     case EF_PVRTC2_2BPP_UNORM_BLOCK_IMG:
     case EF_PVRTC1_2BPP_SRGB_BLOCK_IMG:
-        return hlsl::uint32_t4(8u, 4u, 1u, 1u);
+        return hlsl::uint32_t3(8u, 4u, 1u);
     case EF_PVRTC1_4BPP_UNORM_BLOCK_IMG:
     case EF_PVRTC2_4BPP_UNORM_BLOCK_IMG:
     case EF_PVRTC1_4BPP_SRGB_BLOCK_IMG:
     case EF_PVRTC2_4BPP_SRGB_BLOCK_IMG:
-        return hlsl::uint32_t4(4u, 4u, 1u, 1u);
+        return hlsl::uint32_t3(4u, 4u, 1u);
     default:
-        return hlsl::uint32_t4(1u);
+        return hlsl::uint32_t3(1u);
     }
 }
 

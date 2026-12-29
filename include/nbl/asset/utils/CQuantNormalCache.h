@@ -19,7 +19,7 @@ namespace impl
 
 struct VectorUV
 {
-	inline VectorUV(const hlsl::float32_t4& absNormal)
+	inline VectorUV(const hlsl::float32_t3& absNormal)
 	{
 		const float rcpManhattanNorm = 1.f / (absNormal.x + absNormal.y + absNormal.z);
 		u = absNormal.x * rcpManhattanNorm;
@@ -56,9 +56,8 @@ class CQuantNormalCache : public CDirQuantCacheBase<impl::VectorUV,impl::QuantNo
 
 	public:
 		template<E_FORMAT CacheFormat>
-		value_type_t<CacheFormat> quantize(hlsl::float32_t4 normal)
+		value_type_t<CacheFormat> quantize(hlsl::float32_t3 normal)
 		{
-			normal.w = 0;
 			return Base::quantize<3u,CacheFormat>(normal);
 		}
 };

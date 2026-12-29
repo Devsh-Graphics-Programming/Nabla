@@ -37,6 +37,7 @@ struct shared_exp// : enable_if_t<_ExponentBits<16> need a way to static_assert 
 };
 
 // all of this because DXC has bugs in partial template spec
+// TODO (2026-12-11): look into this assumption later, why it's like this and whether it could be simplified
 namespace impl
 {
 template<typename IntT, uint16_t _Components, uint16_t _ExponentBits>

@@ -114,9 +114,8 @@ class CMipMapGenerationImageFilter : public CImageFilter<CMipMapGenerationImageF
 
 			typename pseudo_base_t::state_type blit(std::move(convolutionKernels));
 			blit.inOffsetBaseLayer = blit.outOffsetBaseLayer = hlsl::uint32_t4(0, 0, 0, state->baseLayer);
-			blit.inExtentLayerCount = state->inOutImage->getMipSize(prevLevel);
-			blit.outExtentLayerCount = state->inOutImage->getMipSize(inMipLevel);
-			blit.inLayerCount = blit.outLayerCount = state->layerCount;
+			blit.inExtentLayerCount = hlsl::uint32_t4(state->inOutImage->getMipSize(prevLevel),state->layerCount);
+			blit.outExtentLayerCount = hlsl::uint32_t4(state->inOutImage->getMipSize(inMipLevel),state->layerCount);
 			blit.inMipLevel = prevLevel;
 			blit.outMipLevel = inMipLevel;
 			blit.inImage = blit.outImage = state->inOutImage;

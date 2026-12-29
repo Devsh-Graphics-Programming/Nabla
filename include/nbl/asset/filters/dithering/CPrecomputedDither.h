@@ -57,7 +57,7 @@ namespace nbl
 							const auto& extent = flattenDitheringImage->getMipSize(chosenMipmap);
 							const size_t newDecodeBufferSize = extent.x * extent.y * extent.z * creationParams.arrayLayers * decodeTexelByteSize;
 								
-							const hlsl::uint32_t3 decodeBufferByteStrides = TexelBlockInfo(decodeFormat).convert3DTexelStridesTo1DByteStrides(hlsl::uint32_t3(extent.x, extent.y, extent.z));
+							const hlsl::uint32_t4 decodeBufferByteStrides = TexelBlockInfo(decodeFormat).convert3DTexelStridesTo1DByteStrides(hlsl::uint32_t3(extent.x, extent.y, extent.z));
 							auto decodeFlattenBuffer = ICPUBuffer::create({ newDecodeBufferSize });
 							decodeFlattenBuffer->setContentHash(IPreHashed::INVALID_HASH);
 					
@@ -129,7 +129,7 @@ namespace nbl
 					@param channel Current channel
 				*/
 
-				static float get(const state_type* state, const hlsl::uint32_t4& pixelCoord, const int32_t& channel) 
+				static float get(const state_type* state, const hlsl::uint32_t4& pixelCoord, const int32_t& channel)
 				{
 					const auto& ditherImageData = state->getDitherImageData();
 					const hlsl::uint32_t4 tiledPixelCoord(pixelCoord.x % (state->texelRange.extent.width - 1), pixelCoord.y % (state->texelRange.extent.height -1), pixelCoord.z, pixelCoord.w);

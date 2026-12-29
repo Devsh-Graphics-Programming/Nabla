@@ -35,7 +35,7 @@ namespace nbl::asset
 
 struct SPushConstantRange
 {
-	IShader::E_SHADER_STAGE stageFlags;
+	hlsl::ShaderStage stageFlags;
     uint32_t offset;
     uint32_t size;
 
@@ -89,6 +89,7 @@ template<typename DescLayoutType>
 class IPipelineLayout
 {
     public:
+        using desc_layout_t = DescLayoutType;
         static inline constexpr uint32_t DESCRIPTOR_SET_COUNT = 4u;
 
         std::span<const DescLayoutType* const,DESCRIPTOR_SET_COUNT> getDescriptorSetLayouts() const
@@ -148,7 +149,7 @@ class IPipelineLayout
             using type_bitset_t = std::bitset<static_cast<size_t>(IDescriptor::E_TYPE::ET_COUNT)>;
 
             hlsl::SBindingInfo binding = {};
-            core::bitflag<IShader::E_SHADER_STAGE> requiredStages = IShader::E_SHADER_STAGE::ESS_UNKNOWN;
+            core::bitflag<hlsl::ShaderStage> requiredStages = hlsl::ShaderStage::ESS_UNKNOWN;
             // could have just initialized with `~type_bitset_t()` in C++23
             type_bitset_t allowedTypes = type_bitset_t((0x1u<<static_cast<size_t>(IDescriptor::E_TYPE::ET_COUNT))-1);
         };

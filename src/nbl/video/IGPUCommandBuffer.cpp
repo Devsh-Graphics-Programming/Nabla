@@ -5,6 +5,8 @@
 #define NBL_LOG_FUNCTION m_logger.log
 #include "nbl/logging_macros.h"
 
+#include "nbl/builtin/hlsl/indirect_commands.hlsl"
+
 namespace nbl::video
 {
     
@@ -48,14 +50,6 @@ bool IGPUCommandBuffer::checkStateBeforeRecording(const core::bitflag<queue_flag
 
 bool IGPUCommandBuffer::begin(const core::bitflag<USAGE> flags, const SInheritanceInfo* inheritanceInfo)
 {
-    // Using Vulkan 1.2 VUIDs here because we don't want to confuse ourselves with Dynamic Rendering being core
-    // https://registry.khronos.org/vulkan/specs/1.3-extensions/html/vkspec.html#VUID-vkBeginCommandBuffer-commandBuffer-00049
-    if (m_state == STATE::RECORDING || m_state == STATE::PENDING)
-    {
-        NBL_LOG_ERROR("command buffer must not be in RECORDING or PENDING state!");
-        return false;
-    }
-
     const bool whollyInsideRenderpass = flags.hasFlags(USAGE::RENDER_PASS_CONTINUE_BIT);
     const auto physDev = getOriginDevice()->getPhysicalDevice();
     if (m_level==IGPUCommandPool::BUFFER_LEVEL::PRIMARY)
@@ -124,6 +118,14 @@ bool IGPUCommandBuffer::begin(const core::bitflag<USAGE> flags, const SInheritan
     }
 
     checkForParentPoolReset();
+    
+    // Using Vulkan 1.2 VUIDs here because we don't want to confuse ourselves with Dynamic Rendering being core
+    // https://registry.khronos.org/vulkan/specs/1.3-extensions/html/vkspec.html#VUID-vkBeginCommandBuffer-commandBuffer-00049
+    if (m_state == STATE::RECORDING || m_state == STATE::PENDING)
+    {
+        NBL_LOG_ERROR("command buffer must not be in RECORDING or PENDING state!");
+        return false;
+    }
 
     // still not initial and pool wasn't reset
     if (m_state!=STATE::INITIAL)
@@ -233,8 +235,8 @@ bool IGPUCommandBuffer::invalidDependency(const SDependencyInfo<ResourceBarrier>
     #endif // _NBL_DEBUG
     return false;
 }
-template bool IGPUCommandBuffer::invalidDependency(const SDependencyInfo<asset::SMemoryBarrier>&) const;
-template bool IGPUCommandBuffer::invalidDependency(const SDependencyInfo<IGPUCommandBuffer::SOwnershipTransferBarrier>&) const;
+template NBL_API2 bool IGPUCommandBuffer::invalidDependency(const SDependencyInfo<asset::SMemoryBarrier>&) const;
+template NBL_API2 bool IGPUCommandBuffer::invalidDependency(const SDependencyInfo<IGPUCommandBuffer::SOwnershipTransferBarrier>&) const;
 
 bool IGPUCommandBuffer::setEvent(IEvent* _event, const SEventDependencyInfo& depInfo)
 {
@@ -335,16 +337,17 @@ bool IGPUCommandBuffer::waitEvents(const std::span<IEvent*> events, const SEvent
         totalImageCount += depInfo.imgBarriers.size();
     }
 
-    auto* cmd = m_cmdpool->m_commandListPool.emplace<IGPUCommandPool::CWaitEventsCmd>(m_commandList,events.size(),events.data(),totalBufferCount,totalImageCount);
+    auto* cmd = m_cmdpool->m_commandListPool.emplace<IGPUCommandPool::CWaitEventsCmd>(m_commandList,static_cast<uint32_t>(events.size()),totalBufferCount,totalImageCount);
     if (!cmd)
     {
         NBL_LOG_ERROR("out of host memory!");
         return false;
     }
 
-    auto outIt = cmd->getDeviceMemoryBacked();
+    IGPUCommandPool::CTrackedIterator outIt(cmd);
     for (auto i=0u; i<events.size(); ++i)
     {
+        *(outIt++) = core::smart_refctd_ptr<const IEvent>(events[i]);
         const auto& depInfo = depInfos[i];
         for (const auto& barrier : depInfo.bufBarriers)
             *(outIt++) = barrier.range.buffer;
@@ -451,7 +454,7 @@ bool IGPUCommandBuffer::pipelineBarrier(const core::bitflag<asset::E_DEPENDENCY_
         return false;
     }
 
-    auto outIt = cmd->getVariableCountResources();
+    IGPUCommandPool::CTrackedIterator outIt(cmd);
     for (const auto& barrier : depInfo.bufBarriers)
         *(outIt++) = barrier.range.buffer;
     for (const auto& barrier : depInfo.imgBarriers)
@@ -682,6 +685,65 @@ bool IGPUCommandBuffer::copyImage(const IGPUImage* const srcImage, const IGPUIma
     return copyImage_impl(srcImage, srcImageLayout, dstImage, dstImageLayout, regionCount, pRegions);
 }
 
+bool IGPUCommandBuffer::invalidShaderGroups(const IGPURayTracingPipeline::SShaderBindingTable& sbt, const core::bitflag<IGPURayTracingPipeline::SCreationParams::FLAGS> flags) const
+{
+    if (!sbt.valid(flags))
+        return true;
+
+    using PipelineFlag = IGPURayTracingPipeline::SCreationParams::FLAGS;
+    using PipelineFlags = core::bitflag<PipelineFlag>;
+
+    const auto& limits = getOriginDevice()->getPhysicalDevice()->getLimits();
+    auto invalidBufferRegion = [this, &limits](const asset::SStridedRange<const IGPUBuffer>& stRange, const char* groupName) -> bool
+    {
+        const auto& range = stRange.range;
+        const IGPUBuffer* const buffer = range.buffer.get();
+        if (!buffer)
+            return false;
+
+        if (!(buffer->getCreationParams().usage & IGPUBuffer::EUF_SHADER_DEVICE_ADDRESS_BIT))
+        {
+            NBL_LOG_ERROR("%s buffer must have EUF_SHADER_DEVICE_ADDRESS_BIT usage!", groupName);
+            return true;
+        }
+
+        // https://registry.khronos.org/vulkan/specs/latest/man/html/vkCmdTraceRaysKHR.html#VUID-vkCmdTraceRaysKHR-pRayGenShaderBindingTable-03689
+        if ((range.buffer->getDeviceAddress() + range.offset) % limits.shaderGroupBaseAlignment != 0)
+        {
+            NBL_LOG_ERROR("%s buffer offset must be multiple of %u!", groupName, limits.shaderGroupBaseAlignment);
+            return true;
+        }
+
+        // https://registry.khronos.org/vulkan/specs/latest/man/html/vkCmdTraceRaysKHR.html#VUID-vkCmdTraceRaysKHR-pHitShaderBindingTable-03690
+        if (stRange.stride % limits.shaderGroupHandleAlignment)
+        {
+            NBL_LOG_ERROR("%s buffer offset must be multiple of %u!", groupName, limits.shaderGroupHandleAlignment);
+            return true;
+        }
+
+        if (stRange.stride > limits.maxShaderGroupStride)
+        {
+            NBL_LOG_ERROR("%s buffer stride must not exceed %u!", groupName, limits.shaderGroupHandleAlignment);
+            return true;
+        }
+
+        // https://registry.khronos.org/vulkan/specs/latest/man/html/vkCmdTraceRaysKHR.html#VUID-vkCmdTraceRaysKHR-pRayGenShaderBindingTable-03681
+        if (!(buffer->getCreationParams().usage & IGPUBuffer::EUF_SHADER_BINDING_TABLE_BIT))
+        {
+            NBL_LOG_ERROR("%s buffer must have EUF_SHADER_BINDING_TABLE_BIT usage!", groupName);
+            return true;
+        }
+
+        return false;
+    };
+
+    if (invalidBufferRegion({.range=sbt.raygen,.stride=limits.shaderGroupHandleAlignment},"Raygen Group")) return true;
+    if (invalidBufferRegion(sbt.miss,"Miss groups")) return true;
+    if (invalidBufferRegion(sbt.hit,"Hit groups")) return true;
+    if (invalidBufferRegion(sbt.callable,"Callable groups")) return true;
+
+    return false;
+}
 
 template<class DeviceBuildInfo, typename BuildRangeInfos>
 uint32_t IGPUCommandBuffer::buildAccelerationStructures_common(const std::span<const DeviceBuildInfo> infos, BuildRangeInfos ranges, const IGPUBuffer* const indirectBuffer)
@@ -727,6 +789,7 @@ uint32_t IGPUCommandBuffer::buildAccelerationStructures_common(const std::span<c
 
     if (indirectBuffer)
     {
+        // TODO: maybe hoist the check
         if (!features.accelerationStructureIndirectBuild)
         {
             NBL_LOG_ERROR("'accelerationStructureIndirectBuild' feature not enabled!");
@@ -742,29 +805,34 @@ uint32_t IGPUCommandBuffer::buildAccelerationStructures_common(const std::span<c
         return false;
     }
 
-    auto oit = cmd->getVariableCountResources();
+    auto oit = IGPUCommandPool::CTrackedIterator(cmd);
     if (indirectBuffer)
         *(oit++) = core::smart_refctd_ptr<const IGPUBuffer>(indirectBuffer);
     for (const auto& info : infos)
+    {
+        // we still need to clear the BLAS tracking list if the TLAS has nothing to track, so add even if trackedBLASes.empty()
+        if constexpr (std::is_same_v<DeviceBuildInfo,IGPUTopLevelAccelerationStructure::DeviceBuildInfo>)
+            m_TLASTrackingOps.emplace_back(TLASTrackingWrite{.srcBegin=info.getBLASTrackingOffset(oit),.count=static_cast<uint32_t>(info.trackedBLASes.size()),.dst=info.dstAS});
         oit = info.fillTracking(oit);
+    }
 
     return totalGeometries;
 }
-template uint32_t IGPUCommandBuffer::buildAccelerationStructures_common<IGPUBottomLevelAccelerationStructure::DeviceBuildInfo, IGPUBottomLevelAccelerationStructure::DirectBuildRangeRangeInfos>(
+template NBL_API2 uint32_t IGPUCommandBuffer::buildAccelerationStructures_common<IGPUBottomLevelAccelerationStructure::DeviceBuildInfo, IGPUBottomLevelAccelerationStructure::DirectBuildRangeRangeInfos>(
     const std::span<const IGPUBottomLevelAccelerationStructure::DeviceBuildInfo>, IGPUBottomLevelAccelerationStructure::DirectBuildRangeRangeInfos, const IGPUBuffer* const
 );
-template uint32_t IGPUCommandBuffer::buildAccelerationStructures_common<IGPUBottomLevelAccelerationStructure::DeviceBuildInfo, IGPUBottomLevelAccelerationStructure::MaxInputCounts* const>(
+template NBL_API2 uint32_t IGPUCommandBuffer::buildAccelerationStructures_common<IGPUBottomLevelAccelerationStructure::DeviceBuildInfo, IGPUBottomLevelAccelerationStructure::MaxInputCounts* const>(
     const std::span<const IGPUBottomLevelAccelerationStructure::DeviceBuildInfo>, IGPUBottomLevelAccelerationStructure::MaxInputCounts* const, const IGPUBuffer* const
 );
-template uint32_t IGPUCommandBuffer::buildAccelerationStructures_common<IGPUTopLevelAccelerationStructure::DeviceBuildInfo, IGPUTopLevelAccelerationStructure::DirectBuildRangeRangeInfos>(
+template NBL_API2 uint32_t IGPUCommandBuffer::buildAccelerationStructures_common<IGPUTopLevelAccelerationStructure::DeviceBuildInfo, IGPUTopLevelAccelerationStructure::DirectBuildRangeRangeInfos>(
     const std::span<const IGPUTopLevelAccelerationStructure::DeviceBuildInfo>, IGPUTopLevelAccelerationStructure::DirectBuildRangeRangeInfos, const IGPUBuffer* const
 );
-template uint32_t IGPUCommandBuffer::buildAccelerationStructures_common<IGPUTopLevelAccelerationStructure::DeviceBuildInfo, IGPUTopLevelAccelerationStructure::MaxInputCounts* const>(
+template NBL_API2 uint32_t IGPUCommandBuffer::buildAccelerationStructures_common<IGPUTopLevelAccelerationStructure::DeviceBuildInfo, IGPUTopLevelAccelerationStructure::MaxInputCounts* const>(
     const std::span<const IGPUTopLevelAccelerationStructure::DeviceBuildInfo>, IGPUTopLevelAccelerationStructure::MaxInputCounts* const, const IGPUBuffer* const
 );
 
-
-bool IGPUCommandBuffer::copyAccelerationStructure(const IGPUAccelerationStructure::CopyInfo& copyInfo)
+template<typename AccelerationStructure> requires std::is_base_of_v<IGPUAccelerationStructure,AccelerationStructure>
+bool IGPUCommandBuffer::copyAccelerationStructure(const AccelerationStructure::CopyInfo& copyInfo)
 {
     if (!checkStateBeforeRecording(queue_flags_t::COMPUTE_BIT|queue_flags_t::TRANSFER_BIT,RENDERPASS_SCOPE::OUTSIDE))
         return false;
@@ -787,10 +855,16 @@ bool IGPUCommandBuffer::copyAccelerationStructure(const IGPUAccelerationStructur
     }
 
     m_noCommands = false;
-    return copyAccelerationStructure_impl(copyInfo);
+    const bool retval = copyAccelerationStructure_impl(copyInfo.src,copyInfo.dst,copyInfo.compact);
+    if constexpr (std::is_same_v<AccelerationStructure,IGPUTopLevelAccelerationStructure>)
+        m_TLASTrackingOps.emplace_back(TLASTrackingCopy{.src=copyInfo.src,.dst=copyInfo.dst});
+    return retval;
 }
+template NBL_API2 bool IGPUCommandBuffer::copyAccelerationStructure<IGPUBottomLevelAccelerationStructure>(const IGPUBottomLevelAccelerationStructure::CopyInfo&);
+template NBL_API2 bool IGPUCommandBuffer::copyAccelerationStructure<IGPUTopLevelAccelerationStructure>(const IGPUTopLevelAccelerationStructure::CopyInfo&);
 
-bool IGPUCommandBuffer::copyAccelerationStructureToMemory(const IGPUAccelerationStructure::DeviceCopyToMemoryInfo& copyInfo)
+template<typename AccelerationStructure> requires std::is_base_of_v<IGPUAccelerationStructure,AccelerationStructure>
+bool IGPUCommandBuffer::copyAccelerationStructureToMemory(const AccelerationStructure::DeviceCopyToMemoryInfo& copyInfo)
 {
     if (!checkStateBeforeRecording(queue_flags_t::COMPUTE_BIT|queue_flags_t::TRANSFER_BIT,RENDERPASS_SCOPE::OUTSIDE))
         return false;
@@ -810,10 +884,16 @@ bool IGPUCommandBuffer::copyAccelerationStructureToMemory(const IGPUAcceleration
     }
 
     m_noCommands = false;
-    return copyAccelerationStructureToMemory_impl(copyInfo);
+    const bool retval = copyAccelerationStructureToMemory_impl(copyInfo.src,copyInfo.dst);
+    if constexpr (std::is_same_v<AccelerationStructure,IGPUTopLevelAccelerationStructure>)
+        m_TLASTrackingOps.emplace_back(TLASTrackingRead{.src=copyInfo.src,.dst=copyInfo.trackedBLASes});
+    return retval;
 }
+template NBL_API2 bool IGPUCommandBuffer::copyAccelerationStructureToMemory<IGPUBottomLevelAccelerationStructure>(const IGPUBottomLevelAccelerationStructure::DeviceCopyToMemoryInfo&);
+template NBL_API2 bool IGPUCommandBuffer::copyAccelerationStructureToMemory<IGPUTopLevelAccelerationStructure>(const IGPUTopLevelAccelerationStructure::DeviceCopyToMemoryInfo&);
 
-bool IGPUCommandBuffer::copyAccelerationStructureFromMemory(const IGPUAccelerationStructure::DeviceCopyFromMemoryInfo& copyInfo)
+template<typename AccelerationStructure> requires std::is_base_of_v<IGPUAccelerationStructure,AccelerationStructure>
+bool IGPUCommandBuffer::copyAccelerationStructureFromMemory(const AccelerationStructure::DeviceCopyFromMemoryInfo& copyInfo)
 {
     if (!checkStateBeforeRecording(queue_flags_t::COMPUTE_BIT|queue_flags_t::TRANSFER_BIT,RENDERPASS_SCOPE::OUTSIDE))
         return false;
@@ -833,8 +913,24 @@ bool IGPUCommandBuffer::copyAccelerationStructureFromMemory(const IGPUAccelerati
     }
 
     m_noCommands = false;
-    return copyAccelerationStructureFromMemory_impl(copyInfo);
+    const bool retval = copyAccelerationStructureFromMemory_impl(copyInfo.src,copyInfo.dst);
+    if constexpr (std::is_same_v<AccelerationStructure,IGPUTopLevelAccelerationStructure>)
+    {
+        const uint32_t size = copyInfo.trackedBLASes.size();
+        auto oit = reserveReferences(size);
+        if (oit)
+        {
+            m_TLASTrackingOps.emplace_back(TLASTrackingWrite{.srcBegin=oit,.count=size,.dst=copyInfo.dst});
+            for (const auto& blas : copyInfo.trackedBLASes)
+                *(oit++) = core::smart_refctd_ptr<const IReferenceCounted>(blas);
+        }
+        else
+            NBL_LOG_ERROR("out of host memory for BLAS tracking references, TLAS will be copied from memory without BLAS tracking data!");
+    }
+    return retval;
 }
+template NBL_API2 bool IGPUCommandBuffer::copyAccelerationStructureFromMemory<IGPUBottomLevelAccelerationStructure>(const IGPUBottomLevelAccelerationStructure::DeviceCopyFromMemoryInfo&);
+template NBL_API2 bool IGPUCommandBuffer::copyAccelerationStructureFromMemory<IGPUTopLevelAccelerationStructure>(const IGPUTopLevelAccelerationStructure::DeviceCopyFromMemoryInfo&);
 
 
 bool IGPUCommandBuffer::bindComputePipeline(const IGPUComputePipeline* const pipeline)
@@ -853,6 +949,8 @@ bool IGPUCommandBuffer::bindComputePipeline(const IGPUComputePipeline* const pip
         NBL_LOG_ERROR("out of host memory!");
         return false;
     }
+
+    m_boundComputePipeline = pipeline;
 
     m_noCommands = false;
     bindComputePipeline_impl(pipeline);
@@ -880,8 +978,38 @@ bool IGPUCommandBuffer::bindGraphicsPipeline(const IGPUGraphicsPipeline* const p
         return false;
     }
 
+    m_boundGraphicsPipeline = pipeline;
+
     m_noCommands = false;
     return bindGraphicsPipeline_impl(pipeline);
+}
+
+bool IGPUCommandBuffer::bindRayTracingPipeline(const IGPURayTracingPipeline* const pipeline)
+{
+    if (!checkStateBeforeRecording(queue_flags_t::COMPUTE_BIT))
+        return false;
+
+    if (!pipeline || !this->isCompatibleDevicewise(pipeline))
+    {
+        NBL_LOG_ERROR("incompatible pipeline device!");
+        return false;
+    }
+
+    if (!m_cmdpool->m_commandListPool.emplace<IGPUCommandPool::CBindRayTracingPipelineCmd>(m_commandList, core::smart_refctd_ptr<const IGPURayTracingPipeline>(pipeline)))
+    {
+        NBL_LOG_ERROR("out of host memory!");
+        return false;
+    }
+
+    if (!pipeline->getCachedCreationParams().dynamicStackSize)
+    {
+        m_haveRtPipelineStackSize = false;
+    }
+
+    m_boundRayTracingPipeline = pipeline;
+
+    m_noCommands = false;
+    return bindRayTracingPipeline_impl(pipeline);
 }
 
 bool IGPUCommandBuffer::bindDescriptorSets(
@@ -948,7 +1076,7 @@ bool IGPUCommandBuffer::bindDescriptorSets(
     return bindDescriptorSets_impl(pipelineBindPoint, layout, firstSet, descriptorSetCount, pDescriptorSets, dynamicOffsetCount, dynamicOffsets);
 }
 
-bool IGPUCommandBuffer::pushConstants(const IGPUPipelineLayout* const layout, const core::bitflag<IGPUShader::E_SHADER_STAGE> stageFlags, const uint32_t offset, const uint32_t size, const void* const pValues)
+bool IGPUCommandBuffer::pushConstants(const IGPUPipelineLayout* const layout, const core::bitflag<hlsl::ShaderStage> stageFlags, const uint32_t offset, const uint32_t size, const void* const pValues)
 {
     if (!checkStateBeforeRecording(queue_flags_t::COMPUTE_BIT|queue_flags_t::GRAPHICS_BIT))
         return false;
@@ -1207,7 +1335,7 @@ bool IGPUCommandBuffer::writeAccelerationStructureProperties(const std::span<con
         return false;
     }
 
-    for (auto& as : pAccelerationStructures)
+    for (const auto* as : pAccelerationStructures)
     {
         if (!isCompatibleDevicewise(as))
         {
@@ -1223,8 +1351,8 @@ bool IGPUCommandBuffer::writeAccelerationStructureProperties(const std::span<con
         return false;
     }
 
-    auto oit = cmd->getVariableCountResources();
-    for (auto& as : pAccelerationStructures)
+    auto oit = IGPUCommandPool::CTrackedIterator(cmd);
+    for (const auto* as : pAccelerationStructures)
         *(oit++) = core::smart_refctd_ptr<const core::IReferenceCounted>(as);
     m_noCommands = false;
     return writeAccelerationStructureProperties_impl(pAccelerationStructures, queryType, queryPool, firstQuery);
@@ -1528,8 +1656,8 @@ bool IGPUCommandBuffer::invalidDrawIndirect(const asset::SBufferBinding<const IG
     }
     return false;
 }
-template bool IGPUCommandBuffer::invalidDrawIndirect<hlsl::DrawArraysIndirectCommand_t>(const asset::SBufferBinding<const IGPUBuffer>&, const uint32_t, uint32_t);
-template bool IGPUCommandBuffer::invalidDrawIndirect<hlsl::DrawElementsIndirectCommand_t>(const asset::SBufferBinding<const IGPUBuffer>&, const uint32_t, uint32_t);
+template NBL_API2 bool IGPUCommandBuffer::invalidDrawIndirect<hlsl::DrawArraysIndirectCommand_t>(const asset::SBufferBinding<const IGPUBuffer>&, const uint32_t, uint32_t);
+template NBL_API2 bool IGPUCommandBuffer::invalidDrawIndirect<hlsl::DrawElementsIndirectCommand_t>(const asset::SBufferBinding<const IGPUBuffer>&, const uint32_t, uint32_t);
 
 template<typename IndirectCommand> requires nbl::is_any_of_v<IndirectCommand,hlsl::DrawArraysIndirectCommand_t,hlsl::DrawElementsIndirectCommand_t>
 bool IGPUCommandBuffer::invalidDrawIndirectCount(const asset::SBufferBinding<const IGPUBuffer>& indirectBinding, const asset::SBufferBinding<const IGPUBuffer>& countBinding, const uint32_t maxDrawCount, const uint32_t stride)
@@ -1547,8 +1675,8 @@ bool IGPUCommandBuffer::invalidDrawIndirectCount(const asset::SBufferBinding<con
 
     return false;
 }
-template bool IGPUCommandBuffer::invalidDrawIndirectCount<hlsl::DrawArraysIndirectCommand_t>(const asset::SBufferBinding<const IGPUBuffer>&, const asset::SBufferBinding<const IGPUBuffer>&, const uint32_t, const uint32_t);
-template bool IGPUCommandBuffer::invalidDrawIndirectCount<hlsl::DrawElementsIndirectCommand_t>(const asset::SBufferBinding<const IGPUBuffer>&, const asset::SBufferBinding<const IGPUBuffer>&, const uint32_t, const uint32_t);
+template NBL_API2 bool IGPUCommandBuffer::invalidDrawIndirectCount<hlsl::DrawArraysIndirectCommand_t>(const asset::SBufferBinding<const IGPUBuffer>&, const asset::SBufferBinding<const IGPUBuffer>&, const uint32_t, const uint32_t);
+template NBL_API2 bool IGPUCommandBuffer::invalidDrawIndirectCount<hlsl::DrawElementsIndirectCommand_t>(const asset::SBufferBinding<const IGPUBuffer>&, const asset::SBufferBinding<const IGPUBuffer>&, const uint32_t, const uint32_t);
 
 bool IGPUCommandBuffer::drawIndirect(const asset::SBufferBinding<const IGPUBuffer>& binding, const uint32_t drawCount, const uint32_t stride)
 {
@@ -1774,6 +1902,133 @@ bool IGPUCommandBuffer::resolveImage(const IGPUImage* const srcImage, const IGPU
     return resolveImage_impl(srcImage, srcImageLayout, dstImage, dstImageLayout, regionCount, pRegions);
 }
 
+bool IGPUCommandBuffer::setRayTracingPipelineStackSize(uint32_t pipelineStackSize)
+{
+    if (!checkStateBeforeRecording(queue_flags_t::COMPUTE_BIT,RENDERPASS_SCOPE::OUTSIDE))
+        return false;
+    if (!m_boundRayTracingPipeline || !m_boundRayTracingPipeline->getCachedCreationParams().dynamicStackSize)
+    {
+        NBL_LOG_ERROR("Cannot set dynamic state when state is not mark as dynamic on bound pipeline!");
+        return false;
+    }
+    m_haveRtPipelineStackSize = true;
+    return setRayTracingPipelineStackSize_impl(pipelineStackSize);
+}
+
+bool IGPUCommandBuffer::traceRays(const IGPURayTracingPipeline::SShaderBindingTable& sbt, const uint32_t width, const uint32_t height, const uint32_t depth)
+{
+    if (!checkStateBeforeRecording(queue_flags_t::COMPUTE_BIT,RENDERPASS_SCOPE::OUTSIDE))
+        return false;
+
+    // https://docs.vulkan.org/spec/latest/chapters/raytracing.html#VUID-vkCmdTraceRaysKHR-width-03638
+    // https://docs.vulkan.org/spec/latest/chapters/raytracing.html#VUID-vkCmdTraceRaysKHR-height-03639
+    // https://docs.vulkan.org/spec/latest/chapters/raytracing.html#VUID-vkCmdTraceRaysKHR-depth-03640
+    const auto& limits = getOriginDevice()->getPhysicalDevice()->getLimits();
+    const auto maxWidth = limits.maxComputeWorkGroupCount[0] * limits.maxWorkgroupSize[0];
+    const auto maxHeight = limits.maxComputeWorkGroupCount[1] * limits.maxWorkgroupSize[1];
+    const auto maxDepth = limits.maxComputeWorkGroupCount[2] * limits.maxWorkgroupSize[2];
+    if (width == 0 || height == 0 || depth == 0 || width > maxWidth || height > maxHeight || depth > maxDepth)
+    {
+        NBL_LOG_ERROR("invalid work counts (%d, %d, %d)!", width, height, depth);
+        return false;
+    }
+
+    // https://docs.vulkan.org/spec/latest/chapters/raytracing.html#VUID-vkCmdTraceRaysKHR-width-03641
+    const auto invocationCount = width * height * depth;
+    if (invocationCount > limits.maxRayDispatchInvocationCount)
+    {
+        NBL_LOG_ERROR("invalid invocation count (%d)!", invocationCount);
+        return false;
+    }
+
+    if (m_boundRayTracingPipeline == nullptr)
+    {
+        NBL_LOG_ERROR("invalid bound pipeline for traceRays command!");
+        return false;
+    }
+    const auto flags = m_boundRayTracingPipeline->getCreationFlags();
+
+    if (invalidShaderGroups(sbt,flags))
+    {
+        NBL_LOG_ERROR("invalid shader groups for traceRays command!");
+        return false;
+    }
+
+    // https://docs.vulkan.org/spec/latest/chapters/raytracing.html#VUID-vkCmdTraceRaysKHR-None-09458
+    if (m_boundRayTracingPipeline->getCachedCreationParams().dynamicStackSize && !m_haveRtPipelineStackSize)
+    {
+        NBL_LOG_ERROR("no setRayTracingPipelineStackSize command submitted before traceRays command with dynamic stack size pipeline!");
+        return false;
+    }
+
+    if (!m_cmdpool->m_commandListPool.emplace<IGPUCommandPool::CTraceRaysCmd>(
+        m_commandList, 
+        core::smart_refctd_ptr(sbt.raygen.buffer),
+        core::smart_refctd_ptr(sbt.miss.range.buffer),
+        core::smart_refctd_ptr(sbt.hit.range.buffer),
+        core::smart_refctd_ptr(sbt.callable.range.buffer)
+    ))
+    {
+        NBL_LOG_ERROR("out of host memory!");
+        return false;
+    }
+
+    m_noCommands = false;
+
+    return traceRays_impl(sbt, width, height, depth);
+}
+
+bool IGPUCommandBuffer::traceRaysIndirect(const asset::SBufferBinding<const IGPUBuffer>& indirectBinding)
+{
+    if (!checkStateBeforeRecording(queue_flags_t::COMPUTE_BIT,RENDERPASS_SCOPE::OUTSIDE))
+        return false;
+
+    if (m_boundRayTracingPipeline == nullptr)
+    {
+        NBL_LOG_ERROR("invalid bound pipeline for traceRays command!");
+        return false;
+    }
+
+    const auto& features = getOriginDevice()->getEnabledFeatures();
+
+    // https://docs.vulkan.org/spec/latest/chapters/raytracing.html#VUID-vkCmdTraceRaysIndirect2KHR-rayTracingMotionBlurPipelineTraceRaysIndirect-04951
+    if (m_boundRayTracingPipeline->getCreationFlags() & IGPURayTracingPipeline::SCreationParams::FLAGS::ALLOW_MOTION && !features.rayTracingMotionBlurPipelineTraceRaysIndirect)
+    {
+        NBL_LOG_ERROR("If the bound ray tracing pipeline is created with ALLOW_MOTION, rayTracingMotionBlurPipelineTraceRaysIndirect feature must be enabled!");
+        return false;
+    }
+
+    // https://registry.khronos.org/vulkan/specs/1.3-extensions/man/html/vkCmdTraceRaysIndirectKHR.html#VUID-vkCmdTraceRaysIndirectKHR-indirectDeviceAddress-03634
+    // https://registry.khronos.org/vulkan/specs/1.3-extensions/man/html/vkCmdTraceRaysIndirectKHR.html#VUID-vkCmdTraceRaysIndirectKHR-indirectDeviceAddress-03633
+    if (invalidBufferBinding(indirectBinding, 4u,IGPUBuffer::EUF_INDIRECT_BUFFER_BIT | IGPUBuffer::EUF_SHADER_DEVICE_ADDRESS_BIT))
+        return false;
+
+    // https://docs.vulkan.org/spec/latest/chapters/raytracing.html#VUID-vkCmdTraceRaysIndirect2KHR-indirectDeviceAddress-03633
+    if (indirectBinding.offset + sizeof(hlsl::TraceRaysIndirectCommand_t)  > indirectBinding.buffer->getSize())
+    {
+        NBL_LOG_ERROR("buffer size - offset must be at least the size of TraceRaysIndirectCommand_t!");
+        return false;
+    }
+
+    // https://docs.vulkan.org/spec/latest/chapters/raytracing.html#VUID-vkCmdTraceRaysIndirect2KHR-None-09458
+    if (m_boundRayTracingPipeline->getCachedCreationParams().dynamicStackSize && !m_haveRtPipelineStackSize)
+    {
+        NBL_LOG_ERROR("no setRayTracingPipelineStackSize command submitted before traceRays command with dynamic stack size pipeline!");
+        return false;
+    }
+
+    if (!m_cmdpool->m_commandListPool.emplace<IGPUCommandPool::CTraceRaysIndirectCmd>(m_commandList, 
+        core::smart_refctd_ptr<const IGPUBuffer>(indirectBinding.buffer)))
+    {
+        NBL_LOG_ERROR("out of host memory!");
+        return false;
+    }
+
+    m_noCommands = false;
+
+    return traceRaysIndirect_impl(indirectBinding);
+}
+
 bool IGPUCommandBuffer::executeCommands(const uint32_t count, IGPUCommandBuffer* const* const cmdbufs)
 {
     if (!checkStateBeforeRecording(queue_flags_t::COMPUTE_BIT|queue_flags_t::GRAPHICS_BIT|queue_flags_t::TRANSFER_BIT))
@@ -1800,10 +2055,25 @@ bool IGPUCommandBuffer::executeCommands(const uint32_t count, IGPUCommandBuffer*
         NBL_LOG_ERROR("out of host memory!");
         return false;
     }
+    auto oit = IGPUCommandPool::CTrackedIterator(cmd);
     for (auto i=0u; i<count; i++)
-        cmd->getVariableCountResources()[i] = core::smart_refctd_ptr<const core::IReferenceCounted>(cmdbufs[i]);
+        *(oit++) = core::smart_refctd_ptr<const core::IReferenceCounted>(cmdbufs[i]);
     m_noCommands = false;
     return executeCommands_impl(count,cmdbufs);
+}
+
+IGPUCommandPool::CTrackedIterator IGPUCommandBuffer::reserveReferences(const uint32_t size)
+{
+    if (!checkStateBeforeRecording(queue_flags_t::COMPUTE_BIT|queue_flags_t::GRAPHICS_BIT|queue_flags_t::TRANSFER_BIT|queue_flags_t::SPARSE_BINDING_BIT))
+        return nullptr;
+    
+    auto cmd = m_cmdpool->m_commandListPool.emplace<IGPUCommandPool::CCustomReferenceCmd>(m_commandList,size);
+    if (!cmd)
+    {
+        NBL_LOG_ERROR("out of host memory!");
+        return nullptr;
+    }
+    return IGPUCommandPool::CTrackedIterator(cmd);
 }
 
 }

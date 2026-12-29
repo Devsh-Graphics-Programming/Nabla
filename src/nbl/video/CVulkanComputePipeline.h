@@ -4,8 +4,6 @@
 
 #include "nbl/video/IGPUComputePipeline.h"
 
-#include "nbl/video/CVulkanShader.h"
-
 #include <volk.h>
 
 
@@ -17,25 +15,26 @@ class CVulkanComputePipeline final : public IGPUComputePipeline
 {
     public:
         CVulkanComputePipeline(
-            core::smart_refctd_ptr<const IGPUPipelineLayout>&& _layout,
-            core::smart_refctd_ptr<const CVulkanShader>&& _shader,
-            const core::bitflag<SCreationParams::FLAGS> _flags,
+            const SCreationParams& params,
             const VkPipeline pipeline
-        ) : IGPUComputePipeline(std::move(_layout),_flags),
-            m_pipeline(pipeline), m_shader(std::move(_shader)) {}
+        ) : IGPUComputePipeline(params), m_pipeline(pipeline)
+        {
+            if (params.flags.hasFlags(SCreationParams::FLAGS::CAPTURE_STATISTICS))
+                populateExecutableInfo(params.flags.hasFlags(SCreationParams::FLAGS::CAPTURE_INTERNAL_REPRESENTATIONS));
+        }
 
         inline const void* getNativeHandle() const override { return &m_pipeline; }
 
         inline VkPipeline getInternalObject() const { return m_pipeline; }
-    
+
+        void populateExecutableInfo(bool includeInternalRepresentations) override;
+
         void setObjectDebugName(const char* label) const override;
 
     private:
         ~CVulkanComputePipeline();
 
         const VkPipeline m_pipeline;
-        // gotta keep that VkShaderModule alive (for now, until maintenance5)
-        const core::smart_refctd_ptr<const CVulkanShader> m_shader;
 };
 }
 #endif

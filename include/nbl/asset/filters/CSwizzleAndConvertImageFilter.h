@@ -54,10 +54,9 @@ class CSwizzleAndConvertImageFilterBase : public CSwizzleableAndDitherableFilter
 		static inline void normalizationPrepass(E_FORMAT rInFormat, const ExecutionPolicy& policy, state_type* state, const hlsl::uint32_t4& blockDims)
 		{
 			if constexpr (!std::is_void_v<Normalization>)
-			{			
+			{
 				assert(kInFormat==EF_UNKNOWN || rInFormat==EF_UNKNOWN);
 				state->normalization.template initialize<encodeBufferType>();
-
 				auto perOutputRegion = [policy,&blockDims,&state,rInFormat](const CMatchedSizeInOutImageFilterCommon::CommonExecuteData& commonExecuteData, CBasicImageFilterCommon::clip_region_functor_t& clip) -> bool
 				{
 					auto normalizePrepass = [&commonExecuteData,&blockDims,&state,rInFormat](uint32_t readBlockArrayOffset, hlsl::uint32_t4 readBlockPos)
@@ -125,7 +124,7 @@ class CSwizzleAndConvertImageFilter : public CImageFilter<CSwizzleAndConvertImag
 			if (!validate(state))
 				return false;
 
-			const auto blockDims = asset::getBlockDimensions(inFormat);
+			const hlsl::uint32_t4 blockDims(asset::getBlockDimensions(inFormat),1u);
 			#ifdef _NBL_DEBUG
 				assert(blockDims.z==1u);
 				assert(blockDims.w==1u);
@@ -194,13 +193,13 @@ class CSwizzleAndConvertImageFilter<EF_UNKNOWN,EF_UNKNOWN,Swizzle,Dither,Normali
 
 			const auto inFormat = state->inImage->getCreationParameters().format;
 			const auto outFormat = state->outImage->getCreationParameters().format;
-			const auto blockDims = asset::getBlockDimensions(inFormat);
+			const hlsl::uint32_t4 blockDims(asset::getBlockDimensions(inFormat),1u);
 			const uint32_t outChannelsAmount = asset::getFormatChannelCount(outFormat);
 			#ifdef _NBL_DEBUG
 				assert(blockDims.z==1u);
 				assert(blockDims.w==1u);
 			#endif
-			base_t::template normalizationPrepass<EF_UNKNOWN,ExecutionPolicy,double,double>(inFormat,policy,state,hlsl::uint32_t4(blockDims,0));
+			base_t::template normalizationPrepass<EF_UNKNOWN,ExecutionPolicy,double,double>(inFormat,policy,state,blockDims);
 			auto perOutputRegion = [policy,&blockDims,inFormat,outFormat,outChannelsAmount,&state](const CMatchedSizeInOutImageFilterCommon::CommonExecuteData& commonExecuteData, CBasicImageFilterCommon::clip_region_functor_t& clip) -> bool
 			{
 				auto swizzle = [&commonExecuteData,&blockDims,inFormat,outFormat,outChannelsAmount,&state](uint32_t readBlockArrayOffset, hlsl::uint32_t4 readBlockPos)
@@ -211,7 +210,7 @@ class CSwizzleAndConvertImageFilter<EF_UNKNOWN,EF_UNKNOWN,Swizzle,Dither,Normali
 					for (auto blockY=0u; blockY<blockDims.y; blockY++)
 					for (auto blockX=0u; blockX<blockDims.x; blockX++)
 					{
-						auto localOutPos = readBlockPos*hlsl::uint32_t4(blockDims,0)+commonExecuteData.offsetDifferenceInTexels;
+						auto localOutPos = readBlockPos*blockDims+commonExecuteData.offsetDifferenceInTexels;
 						uint8_t* dstPix = commonExecuteData.outData+commonExecuteData.oit->getByteOffset(localOutPos + hlsl::uint32_t4(blockX, blockY, 0, 0),commonExecuteData.outByteStrides);
 				
 						constexpr auto maxChannels = 4;
@@ -265,14 +264,14 @@ class CSwizzleAndConvertImageFilter<EF_UNKNOWN,outFormat,Swizzle,Dither,Normaliz
 				return false;
 
 			const auto inFormat = state->inImage->getCreationParameters().format;
-			const auto blockDims = asset::getBlockDimensions(inFormat);
+			const hlsl::uint32_t4 blockDims(asset::getBlockDimensions(inFormat),1u);
 			#ifdef _NBL_DEBUG
 			assert(blockDims.z == 1u);
 			assert(blockDims.w == 1u);
 			#endif
 
 			typedef typename std::conditional<asset::isIntegerFormat<outFormat>(), uint64_t, double>::type encodeBufferType;
-			normalizationPrepass<EF_UNKNOWN,ExecutionPolicy,double,encodeBufferType>(inFormat,policy,state,hlsl::uint32_t4(blockDims,0));
+			normalizationPrepass<EF_UNKNOWN,ExecutionPolicy,double,encodeBufferType>(inFormat,policy,state,blockDims);
 			auto perOutputRegion = [policy,&blockDims,inFormat,&state](const CMatchedSizeInOutImageFilterCommon::CommonExecuteData& commonExecuteData, CBasicImageFilterCommon::clip_region_functor_t& clip) -> bool
 			{
 				constexpr uint32_t outChannelsAmount = asset::getFormatChannelCount<outFormat>();
@@ -339,7 +338,7 @@ class CSwizzleAndConvertImageFilter<inFormat,EF_UNKNOWN,Swizzle,Dither,Normaliza
 				return false;
 
 			const auto outFormat = state->outImage->getCreationParameters().format;
-			const auto blockDims = asset::getBlockDimensions(inFormat);
+			const hlsl::uint32_t4 blockDims(asset::getBlockDimensions(inFormat),1u);
 			const uint32_t outChannelsAmount = asset::getFormatChannelCount(outFormat);
 			#ifdef _NBL_DEBUG
 			assert(blockDims.z == 1u);
@@ -347,7 +346,7 @@ class CSwizzleAndConvertImageFilter<inFormat,EF_UNKNOWN,Swizzle,Dither,Normaliza
 			#endif
 
 			typedef typename std::conditional<asset::isIntegerFormat<inFormat>(), uint64_t, double>::type decodeBufferType;
-			normalizationPrepass<inFormat,ExecutionPolicy,decodeBufferType,double>(EF_UNKNOWN,policy,state,hlsl::uint32_t4(blockDims,0));
+			normalizationPrepass<inFormat,ExecutionPolicy,decodeBufferType,double>(EF_UNKNOWN,policy,state,blockDims);
 			auto perOutputRegion = [policy,&blockDims,&outFormat,outChannelsAmount,&state](const CMatchedSizeInOutImageFilterCommon::CommonExecuteData& commonExecuteData, CBasicImageFilterCommon::clip_region_functor_t& clip) -> bool
 			{
 				const uint32_t outChannelsAmount = asset::getFormatChannelCount(outFormat);
