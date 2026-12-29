@@ -3,7 +3,8 @@
 
 #include <limits>
 #include <cstdint>
-#include <nbl/core/math/glslFunctions.h>
+#include "nbl/core/math/floatutil.h"
+#include "nbl/core/math/glslFunctions.h"
 
 // move later if its useful for anything else
 namespace nbl::core::impl
@@ -124,7 +125,7 @@ struct SGaussianFunction final
 	{
 		if (x >= min_support && x < max_support)
 		{
-			double retval = exp2(-0.72134752*x*x)*hlsl::rsqrt(2.0*core::PI<double>()) / std::erff(hlsl::rsqrt<double>(2.0)*max_support);
+			double retval = exp2(-0.72134752*x*x)*hlsl::rsqrt(2.0*hlsl::numbers::pi<double>) / std::erff(hlsl::rsqrt<double>(2.0)*max_support);
 			if constexpr (derivative != 0)
 				retval *= differentialPolynomialFactor<derivative>().evaluate(x);
 			return retval;
@@ -230,14 +231,14 @@ struct SKaiserFunction final
 
 			if constexpr (derivative == 0)
 			{
-				const auto PI = core::PI<double>();
+				const auto PI = hlsl::numbers::pi<double>;
 				return core::sinc(x * PI) * core::KaiserWindow(x, alpha, absMinSupport);
 			}
 			else if constexpr (derivative == 1)
 			{
-				const auto PIx = core::PI<double>() * x;
+				const auto PIx = hlsl::numbers::pi<double> * x;
 				double f = core::sinc(PIx);
-				double df = core::PI<double>() * core::d_sinc(PIx);
+				double df = hlsl::numbers::pi<double> * core::d_sinc(PIx);
 				double g = core::KaiserWindow(x, alpha, absMinSupport);
 				double dg = core::d_KaiserWindow(x, alpha, absMinSupport);
 				return df * g + f * dg;

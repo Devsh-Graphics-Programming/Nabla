@@ -136,9 +136,9 @@ namespace nbl
                 virtual void setPosition(float x, float y)
                 {
                     if (!UseReferenceRect)
-                        setPosition(core::round<float,int32_t>(x*WindowSize.Width), core::round<float,int32_t>(y*WindowSize.Height));
+                        setPosition(int32_t(hlsl::floor(x*WindowSize.Width+0.5f)), int32_t(hlsl::floor(y*WindowSize.Height+0.5f)));
                     else
-                        setPosition(core::round<float,int32_t>(x*ReferenceRect.getWidth()), core::round<float,int32_t>(y*ReferenceRect.getHeight()));
+                        setPosition(int32_t(hlsl::floor(x*ReferenceRect.getWidth()+0.5f)), int32_t(hlsl::floor(y*ReferenceRect.getHeight()+0.5f)));
                 }
 
                 //! Sets the new position of the cursor.

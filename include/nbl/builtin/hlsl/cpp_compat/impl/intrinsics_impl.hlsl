@@ -1,7 +1,11 @@
 #ifndef _NBL_BUILTIN_HLSL_CPP_COMPAT_IMPL_INTRINSICS_IMPL_INCLUDED_
 #define _NBL_BUILTIN_HLSL_CPP_COMPAT_IMPL_INTRINSICS_IMPL_INCLUDED_
 
-#include <nbl/builtin/hlsl/cpp_compat/basic.h>
+#ifndef __HLSL_VERSION
+#include <algorithm>
+#endif
+
+#include "nbl/builtin/hlsl/cpp_compat/basic.h"
 #include <nbl/builtin/hlsl/matrix_utils/matrix_traits.hlsl>
 #include <nbl/builtin/hlsl/concepts.hlsl>
 #include <nbl/builtin/hlsl/spirv_intrinsics/core.hlsl>

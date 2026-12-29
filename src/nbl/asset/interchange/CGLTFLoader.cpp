@@ -13,6 +13,7 @@
 #include "simdjson/singleheader/simdjson.h"
 #include <algorithm>
 
+#include "nbl/builtin/hlsl/math/quaternions.hlsl"
 #include "nbl/core/execution.h"
 
 using namespace nbl;
@@ -462,7 +463,7 @@ using namespace nbl::asset;
 			const uint32_t nodeCount = glTF.nodes.size();
 			struct SkeletonData
 			{
-				core::matrix3x4SIMD defaultNodeTransform; // _defaultTransforms
+				hlsl::float32_t3x4 defaultNodeTransform; // _defaultTransforms
 				std::string glTFNodeName;
 
 				uint32_t skeletonID;
@@ -530,13 +531,13 @@ using namespace nbl::asset;
 						skeletonJointCountPrefixSum.resize(skeletonJointCount.size());
 						// now create buffer for skeletons
 						SBufferBinding<ICPUBuffer> parentJointID = {0ull,ICPUBuffer::create({ sizeof(ICPUSkeleton::joint_id_t)*nodeCount })};
-						SBufferBinding<ICPUBuffer> defaultTransforms = {0ull,ICPUBuffer::create({ sizeof(core::matrix3x4SIMD)*nodeCount })};
+						SBufferBinding<ICPUBuffer> defaultTransforms = {0ull,ICPUBuffer::create({ sizeof(hlsl::float32_t3x4)*nodeCount })};
 						core::vector<const char*> names(nodeCount);
 						// and fill them
 						{
 							std::exclusive_scan(skeletonJointCount.begin(),skeletonJointCount.end(),skeletonJointCountPrefixSum.begin(),0u);
 							auto pParentJointID = reinterpret_cast<ICPUSkeleton::joint_id_t*>(parentJointID.buffer->getPointer());
-							auto pDefaultTransforms = reinterpret_cast<core::matrix3x4SIMD*>(defaultTransforms.buffer->getPointer());
+							auto pDefaultTransforms = reinterpret_cast<hlsl::float32_t3x4*>(defaultTransforms.buffer->getPointer());
 							for (uint32_t index=0u; index<nodeCount; ++index)
 							{
 								const auto& skeletonNode = skeletonNodes[index];
@@ -552,7 +553,7 @@ using namespace nbl::asset;
 							auto parentJointIDBinding = parentJointID;
 							auto defaultTransformsBinding = defaultTransforms;
 							parentJointIDBinding.offset = offset*sizeof(ICPUSkeleton::joint_id_t);
-							defaultTransformsBinding.offset = offset*sizeof(core::matrix3x4SIMD);
+							defaultTransformsBinding.offset = offset*sizeof(hlsl::float32_t3x4);
 							const char* const* namesPtr = names.data()+offset;
 							skeletons.emplace_back() = core::make_smart_refctd_ptr<ICPUSkeleton>(std::move(parentJointIDBinding),std::move(defaultTransformsBinding),namesPtr,namesPtr+skeletonJointCount[i]);
 						}
@@ -565,7 +566,7 @@ using namespace nbl::asset;
 					for (const auto& skin : glTF.skins)
 						totalSkinJointRefs += skin.joints.size();
 					vertexJointToSkeletonJoint = ICPUBuffer::create({ sizeof(ICPUSkeleton::joint_id_t)*totalSkinJointRefs });
-					inverseBindPose = ICPUBuffer::create({ sizeof(core::matrix3x4SIMD)*totalSkinJointRefs });
+					inverseBindPose = ICPUBuffer::create({ sizeof(hlsl::float32_t3x4)*totalSkinJointRefs });
 				}
 				// then go over skins
 				uint32_t skinJointRefCount = 0u;
@@ -638,8 +639,8 @@ using namespace nbl::asset;
 					skins[index].translationTable.offset = sizeof(ICPUSkeleton::joint_id_t) * skinJointRefCount;
 					skins[index].translationTable.size = sizeof(ICPUSkeleton::joint_id_t) * jointCount;
 					skins[index].translationTable.buffer = core::smart_refctd_ptr(vertexJointToSkeletonJoint);
-					skins[index].inverseBindPose.offset = sizeof(core::matrix3x4SIMD) * skinJointRefCount;
-					skins[index].inverseBindPose.size = sizeof(core::matrix3x4SIMD) * jointCount;
+					skins[index].inverseBindPose.offset = sizeof(hlsl::float32_t3x4) * skinJointRefCount;
+					skins[index].inverseBindPose.size = sizeof(hlsl::float32_t3x4) * jointCount;
 					skins[index].inverseBindPose.buffer = core::smart_refctd_ptr(inverseBindPose);
 					skins[index].jointCount = jointCount;
 
@@ -647,7 +648,7 @@ using namespace nbl::asset;
 					for (const auto& joint : glTFSkin.joints)
 						*(translationTableIt++) = skeletonNodes[joint].localJointID;
 
-					auto inverseBindPoseIt = reinterpret_cast<core::matrix3x4SIMD*>(skins[index].inverseBindPose.buffer->getPointer())+skinJointRefCount;
+					auto inverseBindPoseIt = reinterpret_cast<hlsl::float32_t3x4*>(skins[index].inverseBindPose.buffer->getPointer())+skinJointRefCount;
 					const auto& accessorInverseBindMatricesID = glTFSkin.inverseBindMatrices.has_value() ? glTFSkin.inverseBindMatrices.value() : 0xdeadbeef;
 					if (accessorInverseBindMatricesID!=0xdeadbeef)
 					{
@@ -674,12 +675,12 @@ using namespace nbl::asset;
 							return bufferViewOffset + relativeAccessorOffset;
 						}();
 
-						auto* inData = reinterpret_cast<core::matrix4SIMD*>(reinterpret_cast<uint8_t*>(cpuBuffer->getPointer()) + globalIBPOffset); //! glTF stores 4x4 IBP column_major matrices
+						auto* inData = reinterpret_cast<hlsl::float32_t4x4*>(reinterpret_cast<uint8_t*>(cpuBuffer->getPointer()) + globalIBPOffset); //! glTF stores 4x4 IBP column_major matrices
 						for (uint32_t j=0u; j<jointCount; ++j)
-							inverseBindPoseIt[j] = core::transpose(inData[j]).extractSub3x4();
+							inverseBindPoseIt[j] = hlsl::float32_t3x4(hlsl::transpose(inData[j]));
 					}
 					else
-						std::fill_n(inverseBindPoseIt,jointCount,core::matrix3x4SIMD());
+						std::fill_n(inverseBindPoseIt,jointCount,hlsl::float32_t3x4(1.f));
 
 					skins[index].root = skeletonNodes[globalRootNode].localJointID;
 					skinJointRefCount += jointCount;
@@ -746,11 +747,11 @@ using namespace nbl::asset;
 									{
 										cpuMeshBuffer->setVertexBufferBinding(std::move(bufferBinding), bufferBindingId);
 
-										vertexInputParams.enabledBindingFlags |= core::createBitmask({ bufferBindingId });
+										vertexInputParams.enabledBindingFlags |= hlsl::createBitmask({ bufferBindingId });
 										vertexInputParams.bindings[bufferBindingId].inputRate = EVIR_PER_VERTEX;
 										vertexInputParams.bindings[bufferBindingId].stride = isDataInterleaved() ? glTFbufferView.byteStride.value() : getTexelOrBlockBytesize(format); // TODO: change it when handling matrices as well
 
-										vertexInputParams.enabledAttribFlags |= core::createBitmask({ attributeId });
+										vertexInputParams.enabledAttribFlags |= hlsl::createBitmask({ attributeId });
 										vertexInputParams.attributes[attributeId].binding = bufferBindingId;
 										vertexInputParams.attributes[attributeId].format = format;
 										vertexInputParams.attributes[attributeId].relativeOffset = 0u;
@@ -1508,11 +1509,11 @@ using namespace nbl::asset;
 
 										cpuMeshBuffer->setVertexBufferBinding(std::move(bufferBinding), bufferBindingId);
 
-										vertexInputParams.enabledBindingFlags |= core::createBitmask({ bufferBindingId });
+										vertexInputParams.enabledBindingFlags |= hlsl::createBitmask({ bufferBindingId });
 										vertexInputParams.bindings[bufferBindingId].inputRate = EVIR_PER_VERTEX;
 										vertexInputParams.bindings[bufferBindingId].stride = asset::getTexelOrBlockBytesize(overrideData.format);
 
-										vertexInputParams.enabledAttribFlags |= core::createBitmask({ attributeID });
+										vertexInputParams.enabledAttribFlags |= hlsl::createBitmask({ attributeID });
 										vertexInputParams.attributes[attributeID].binding = bufferBindingId;
 										vertexInputParams.attributes[attributeID].format = overrideData.format;
 										vertexInputParams.attributes[attributeID].relativeOffset = 0;
@@ -2385,12 +2386,12 @@ using namespace nbl::asset;
 						if (matrix.error() != simdjson::error_code::NO_SUCH_FIELD)
 						{
 							const auto& matrixArray = matrix.get_array();
-							core::matrix4SIMD tmpMatrix;
+							hlsl::float32_t4x4 tmpMatrix;
 
 							for (uint32_t i = 0; i < matrixArray.size(); ++i)
-								*(tmpMatrix.pointer() + i) = matrixArray.at(i).get_double().value();
+								tmpMatrix[i / 4][i % 4] = matrixArray.at(i).get_double().value();
 
-							glTFnode.transformation.matrix = core::transpose(tmpMatrix).extractSub3x4();
+							glTFnode.transformation.matrix = hlsl::float32_t3x4(hlsl::transpose(tmpMatrix));
 						}
 						else
 						{
@@ -2398,7 +2399,7 @@ using namespace nbl::asset;
 							{
 								hlsl::float32_t3 translation = {};							//!< The node's translation along the x, y, and z axes.
 								hlsl::float32_t3 scale = hlsl::float32_t3(1.f,1.f,1.f);	//!< The node's non-uniform scale, given as the scaling factors along the x, y, and z axes.
-								hlsl::math::quaternion<float> rotation = {};									//!< The node's unit quaternion rotation in the order (x, y, z, w), where w is the scalar.
+								hlsl::math::quaternion<float> rotation = hlsl::math::quaternion<float>::identity();									//!< The node's unit quaternion rotation in the order (x, y, z, w), where w is the scalar.
 							} trs;
 
 							if (translation.error() != simdjson::error_code::NO_SUCH_FIELD)
@@ -2416,7 +2417,7 @@ using namespace nbl::asset;
 
 								size_t index = {};
 								for (const auto& val : rotationArray)
-									trs.rotation.getPointer()[index++] = val.get_double().value();
+									trs.rotation.data[index++] = val.get_double().value();
 							}
 
 							if (scale.error() != simdjson::error_code::NO_SUCH_FIELD)
@@ -2428,7 +2429,9 @@ using namespace nbl::asset;
 									trs.scale[index++] = val.get_double().value();
 							}
 
-							glTFnode.transformation.matrix.setScaleRotationAndTranslation(trs.scale, trs.rotation, trs.translation);
+							const auto rotationMatrix = hlsl::_static_cast<hlsl::float32_t3x3>(trs.rotation);
+							for (uint32_t row = 0; row < 3; ++row)
+								glTFnode.transformation.matrix[row] = hlsl::float32_t4(rotationMatrix[row] * trs.scale, trs.translation[row]);
 						}
 
 						if (mesh.error() != simdjson::error_code::NO_SUCH_FIELD)

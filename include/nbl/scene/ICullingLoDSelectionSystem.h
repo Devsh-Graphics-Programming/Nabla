@@ -479,7 +479,7 @@ class ICullingLoDSelectionSystem : public virtual core::IReferenceCounted
 
 			if (workgroupSize==0u)
 				workgroupSize = device->getPhysicalDevice()->getLimits().maxOptimallyResidentWorkgroupInvocations;
-			else if (core::isNPoT(workgroupSize))
+			else if (hlsl::isNPoT(workgroupSize))
 				return nullptr;
 			
 			using shader_source_and_path = std::pair<core::smart_refctd_ptr<asset::ICPUShader>,system::path>;

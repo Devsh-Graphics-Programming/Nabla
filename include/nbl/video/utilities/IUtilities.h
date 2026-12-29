@@ -62,13 +62,13 @@ class NBL_API2 IUtilities : public core::IReferenceCounted
             }
 
             const uint32_t allocationAlignment = limits.nonCoherentAtomSize;
-            const uint32_t allocationAlignmentForBufferImageCopy = core::max<uint32_t>(limits.optimalBufferCopyOffsetAlignment,allocationAlignment);
+            const uint32_t allocationAlignmentForBufferImageCopy = hlsl::max<uint32_t>(limits.optimalBufferCopyOffsetAlignment,allocationAlignment);
             
             const uint32_t bufferOptimalTransferAtom = limits.maxResidentInvocations * OptimalCoalescedInvocationXferSize;
             const uint32_t maxImageOptimalTransferAtom = limits.maxResidentInvocations * asset::TexelBlockInfo(asset::EF_R64G64B64A64_SFLOAT).getBlockByteSize() * minImageTransferGranularityVolume;
             const uint32_t minImageOptimalTransferAtom = limits.maxResidentInvocations * asset::TexelBlockInfo(asset::EF_R8_UINT).getBlockByteSize();
-            const uint32_t maxOptimalTransferAtom = core::max(bufferOptimalTransferAtom,maxImageOptimalTransferAtom);
-            const uint32_t minOptimalTransferAtom = core::min(bufferOptimalTransferAtom,minImageOptimalTransferAtom);
+            const uint32_t maxOptimalTransferAtom = hlsl::max(bufferOptimalTransferAtom,maxImageOptimalTransferAtom);
+            const uint32_t minOptimalTransferAtom = hlsl::min(bufferOptimalTransferAtom,minImageOptimalTransferAtom);
 
             // allocationAlignment <= minBlockSize <= minOptimalTransferAtom <= maxOptimalTransferAtom
             
@@ -168,7 +168,7 @@ class NBL_API2 IUtilities : public core::IReferenceCounted
             m_propertyPoolHandler = core::make_smart_refctd_ptr<CPropertyPoolHandler>(core::smart_refctd_ptr(m_device));
             // smaller workgroups fill occupancy gaps better, especially on new Nvidia GPUs, but we don't want too small workgroups on mobile
             // TODO: investigate whether we need to clamp against 256u instead of 128u on mobile
-            const auto scan_workgroup_size = core::max(core::roundDownToPoT(limits.maxWorkgroupSize[0]) >> 1u, 128u);
+            const auto scan_workgroup_size = hlsl::max(hlsl::roundDownToPoT(limits.maxWorkgroupSize[0]) >> 1u, 128u);
             m_scanner = core::make_smart_refctd_ptr<CScanner>(core::smart_refctd_ptr(m_device), scan_workgroup_size);
 #endif
 
@@ -227,7 +227,7 @@ class NBL_API2 IUtilities : public core::IReferenceCounted
             // don't want to be stuck doing tiny copies, better defragment the allocator by forcing an allocation failure
             const bool largeEnoughTransfer = maxFreeBlock>=paddedSize || maxFreeBlock>=optimalTransferAtom;
             // how big of an allocation we'll make
-            const uint32_t allocationSize = static_cast<uint32_t>(core::min<size_t>(
+            const uint32_t allocationSize = static_cast<uint32_t>(hlsl::min<size_t>(
                 largeEnoughTransfer ? maxFreeBlock:optimalTransferAtom,paddedSize
             ));
             return allocationSize;
@@ -395,7 +395,7 @@ class NBL_API2 IUtilities : public core::IReferenceCounted
 
             const auto& limits = m_device->getPhysicalDevice()->getLimits();
             // TODO: Why did we settle on `/4` ? It was something about worst case fragmentation due to alignment in General Purpose Address Allocator. But need to remember what exactly.
-            const uint32_t optimalTransferAtom = core::min<uint32_t>(limits.maxResidentInvocations*OptimalCoalescedInvocationXferSize,m_defaultUploadBuffer->get_total_size()/4);
+            const uint32_t optimalTransferAtom = hlsl::min<uint32_t>(limits.maxResidentInvocations*OptimalCoalescedInvocationXferSize,m_defaultUploadBuffer->get_total_size()/4);
             const auto minBlockSize = m_defaultUploadBuffer->getAddressAllocator().min_size();
 
             core::vector<ILogicalDevice::MappedMemoryRange> flushRanges;
@@ -417,7 +417,7 @@ class NBL_API2 IUtilities : public core::IReferenceCounted
                 // get allocation size
                 uint32_t allocationSize = getAllocationSizeForStreamingBuffer(size,m_allocationAlignment,maxFreeBlock,optimalTransferAtom);
                 // make sure we dont overrun the destination buffer due to padding
-                uint32_t subSize = core::min(allocationSize,size);
+                uint32_t subSize = static_cast<uint32_t>(hlsl::min<size_t>(allocationSize,size));
                 // cannot use `multi_place` because of the extra padding size we could have added
                 uint32_t localOffset = StreamingTransientDataBufferMT<>::invalid_value;
                 m_defaultUploadBuffer.get()->multi_allocate(std::chrono::steady_clock::now()+std::chrono::microseconds(500u),1u,&localOffset,&allocationSize,&m_allocationAlignment);
@@ -649,7 +649,7 @@ class NBL_API2 IUtilities : public core::IReferenceCounted
 
             const auto& limits = m_device->getPhysicalDevice()->getLimits();
             // TODO: Why did we settle on `/4` ? It definitely wasn't about the uint32_t size!
-            const uint32_t optimalTransferAtom = core::min<uint32_t>(limits.maxResidentInvocations*OptimalCoalescedInvocationXferSize,m_defaultDownloadBuffer->get_total_size()/4);
+            const uint32_t optimalTransferAtom = hlsl::min<uint32_t>(limits.maxResidentInvocations*OptimalCoalescedInvocationXferSize,m_defaultDownloadBuffer->get_total_size()/4);
 
             // for the signal to be useful for us to execute the data consumer callback, the signal must happen after the copy is done
             const auto oldScratchStage = nextSubmit.scratchSemaphore.stageMask|=asset::PIPELINE_STAGE_FLAGS::COPY_BIT;
@@ -661,7 +661,7 @@ class NBL_API2 IUtilities : public core::IReferenceCounted
                 const uint32_t maxFreeBlock = m_defaultDownloadBuffer->max_size();
                 // get allocation size
                 const uint32_t allocationSize = getAllocationSizeForStreamingBuffer(notDownloadedSize,m_allocationAlignment,maxFreeBlock,optimalTransferAtom);
-                const uint32_t copySize = core::min(allocationSize,notDownloadedSize);
+                const uint32_t copySize = static_cast<uint32_t>(hlsl::min<size_t>(allocationSize,notDownloadedSize));
 
                 uint32_t localOffset = StreamingTransientDataBufferMT<>::invalid_value;
                 m_defaultDownloadBuffer.get()->multi_allocate(std::chrono::steady_clock::now()+std::chrono::microseconds(500u),1u,&localOffset,&allocationSize,&m_allocationAlignment);

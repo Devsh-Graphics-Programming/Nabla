@@ -592,7 +592,7 @@ void CMeshManipulator::_filterInvalidTriangles(ICPUMeshBuffer* _input)
             _input->getAttribute(p0, pvaid, _t.i[0]);
             _input->getAttribute(p1, pvaid, _t.i[1]);
             _input->getAttribute(p2, pvaid, _t.i[2]);
-			return core::length(core::cross(p1 - p0, p2 - p0)).x<=1.0e-19F;
+			return hlsl::length(hlsl::cross(p1 - p0, p2 - p0))<=1.0e-19F;
     });
     const size_t newSize = std::distance(begin, newEnd) * sizeof(Triangle);
 

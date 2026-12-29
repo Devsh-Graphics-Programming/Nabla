@@ -46,7 +46,8 @@
 #include "nbl/core/hash/xxHash256.h"
 #include "nbl/core/hash/blake.h"
 // math
-#include "nbl/core/math/intutil.h"
+#include "nbl/builtin/hlsl/math/intutil.hlsl"
+#include "nbl/core/math/floatutil.h"
 #include "nbl/core/math/glslFunctions.h"
 #include "nbl/core/math/colorutil.h"
 #include "nbl/core/math/rational.h"

@@ -7,8 +7,6 @@
 
 #include <optional>
 
-// the HLSL headers below expect `<algorithm>` and `core::reciprocal` to be declared already
-#include "nbl/core/math/glslFunctions.h"
 #include "IProjection.hpp"
 
 namespace nbl::ext::cameras

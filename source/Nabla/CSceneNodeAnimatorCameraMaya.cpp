@@ -197,7 +197,7 @@ void CSceneNodeAnimatorCameraMaya::animateNode(IDummyTransformationSceneNode *no
 
 	auto getValueDependentOnHandOrientation = [&](const float& expression)
 	{
-		return core::mix<float, bool>(-expression, expression, camera->getLeftHanded());
+		return camera->getLeftHanded() ? expression : -expression;
 	};
 
 	if (isMouseKeyDown(0) && !Zooming)
@@ -229,8 +229,8 @@ void CSceneNodeAnimatorCameraMaya::animateNode(IDummyTransformationSceneNode *no
 	pos = translate;
 	pos.X += nZoom;
 
-	pos.rotateXYByRAD( core::radians(nRotY), translate);
-	pos.rotateXZByRAD(-core::radians(nRotX), translate);
+	pos.rotateXYByRAD( hlsl::radians(nRotY), translate);
+	pos.rotateXZByRAD(-hlsl::radians(nRotX), translate);
 
 	camera->setPosition(pos.getAsVector3df());
 	camera->setTarget(translate.getAsVector3df());
@@ -239,8 +239,8 @@ void CSceneNodeAnimatorCameraMaya::animateNode(IDummyTransformationSceneNode *no
 
 	// jox: fixed bug: jitter when rotating to the top and bottom of y
 	pos.set(0,1,0);
-	pos.rotateXYByRAD(-core::radians(nRotY));
-	pos.rotateXZByRAD(core::PI<float>()-core::radians(nRotX));
+	pos.rotateXYByRAD(-hlsl::radians(nRotY));
+	pos.rotateXZByRAD(hlsl::numbers::pi<float>-hlsl::radians(nRotX));
 	camera->setUpVector(pos);
 	LastCameraTarget = camera->getTarget();
 }

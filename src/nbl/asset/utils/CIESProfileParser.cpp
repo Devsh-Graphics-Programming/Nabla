@@ -182,7 +182,7 @@ bool CIESProfileParser::parse(CIESProfile& result)
     }
 
     float totalEmissionIntegral = 0.0, nonZeroEmissionDomainSize = 0.0;
-    constexpr auto FULL_SOLID_ANGLE = 4.0f * core::PI<float>();
+    constexpr auto FULL_SOLID_ANGLE = 4.0f * hlsl::numbers::pi<float>;
 
     // TODO: this code could have two separate inner for loops for `result.symmetry != CIESProfile::ISOTROPIC` cases 
     const auto H_ANGLES_I_RANGE = symmetry != CIESProfile::properties_t::ISOTROPIC ? result.accessor.hAngles.size() - 1 : 1;
@@ -191,16 +191,16 @@ bool CIESProfileParser::parse(CIESProfile& result)
     float smallestRangeSolidAngle = FULL_SOLID_ANGLE;
     for (size_t j = 0; j < V_ANGLES_I_RANGE; j++)
     {
-        const float thetaRad = core::radians<float>(result.accessor.vAngles[j]);
+        const float thetaRad = hlsl::radians<float>(result.accessor.vAngles[j]);
         const float cosLo = std::cos(thetaRad);
-        const float cosHi = std::cos(core::radians<float>(result.accessor.vAngles[j+1]));
+        const float cosHi = std::cos(hlsl::radians<float>(result.accessor.vAngles[j+1]));
         const float dsinTheta = cosLo - cosHi;
 
         float stripIntegral = 0.f;
         float nonZeroStripDomain = 0.f;
         for (size_t i = 0; i < H_ANGLES_I_RANGE; i++)
         {
-            const float dPhiRad = symmetry != CIESProfile::properties_t::ISOTROPIC ? core::radians<float>(hAngles[i + 1] - hAngles[i]) : (core::PI<float>() * 2.0f);
+            const float dPhiRad = symmetry != CIESProfile::properties_t::ISOTROPIC ? hlsl::radians<float>(hAngles[i + 1] - hAngles[i]) : (hlsl::numbers::pi<float> * 2.0f);
             // TODO: in reality one should transform the 4 vertices (or 3) into octahedral map, work out the dUV/dPhi and dUV/dTheta vectors as-if for Anisotropic Filtering
             // then choose the minor axis length, and use that as a pixel size (since looking for smallest thing, dont have to worry about handling discont)
             const float solidAngle = dsinTheta * dPhiRad;
@@ -227,11 +227,11 @@ bool CIESProfileParser::parse(CIESProfile& result)
 
     // assuming octahedral map
     {
-        const uint32_t maxDimMeasureSize = core::sqrt(FULL_SOLID_ANGLE/smallestRangeSolidAngle);
+        const uint32_t maxDimMeasureSize = hlsl::sqrt(FULL_SOLID_ANGLE/smallestRangeSolidAngle);
         result.accessor.properties.optimalIESResolution = decltype(result.accessor.properties.optimalIESResolution){ maxDimMeasureSize, maxDimMeasureSize };
         auto& res = result.accessor.properties.optimalIESResolution *= 2u; // safe bias for our bilinear interpolation to work nicely and increase resolution of a profile
-		res.x = core::max(res.x, CIESProfile::texture_t::MinTextureWidth);
-		res.y = core::max(res.y, CIESProfile::texture_t::MinTextureHeight);
+		res.x = hlsl::max(res.x, CIESProfile::texture_t::MinTextureWidth);
+		res.y = hlsl::max(res.y, CIESProfile::texture_t::MinTextureHeight);
     }
 
     assert(nonZeroEmissionDomainSize >= 0.f);
@@ -242,10 +242,10 @@ bool CIESProfileParser::parse(CIESProfile& result)
     result.accessor.properties.avgEmmision = totalEmissionIntegral / static_cast<decltype(totalEmissionIntegral)>(nonZeroEmissionDomainSize);
     result.accessor.properties.totalEmissionIntegral = totalEmissionIntegral * fluxMultiplier; // we use fluxMultiplier to calculate final total emission for case where we have some symmetry between planes (fluxMultiplier is 1.0f if ISOTROPIC or NO_LATERAL_SYMMET because they already have correct total emission integral calculated), also note it doesn't affect average emission at all
 	{
-        const float cosLo = std::cos(core::radians(result.accessor.vAngles.front()));
-        const float cosHi = std::cos(core::radians<float>(result.accessor.vAngles.back()));
+        const float cosLo = std::cos(hlsl::radians(result.accessor.vAngles.front()));
+        const float cosHi = std::cos(hlsl::radians<float>(result.accessor.vAngles.back()));
         const float dsinTheta = cosLo - cosHi;
-        result.accessor.properties.fullDomainAvgEmission = result.accessor.properties.totalEmissionIntegral*(0.5f/core::PI<float>())/dsinTheta;
+        result.accessor.properties.fullDomainAvgEmission = result.accessor.properties.totalEmissionIntegral*(0.5f/hlsl::numbers::pi<float>)/dsinTheta;
 	}
 
     return !error;

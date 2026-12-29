@@ -1,7 +1,10 @@
 #ifndef _NBL_BUILTIN_HLSL_PROJECTION_INCLUDED_
 #define _NBL_BUILTIN_HLSL_PROJECTION_INCLUDED_
 
-#include <nbl/builtin/hlsl/cpp_compat.hlsl>
+#ifndef __HLSL_VERSION
+#include "nbl/macros.h"
+#endif
+#include "nbl/builtin/hlsl/cpp_compat.hlsl"
 
 namespace nbl
 {
@@ -11,7 +14,7 @@ namespace hlsl
 template<typename T>
 inline matrix<T, 4, 4> buildProjectionMatrixPerspectiveFovRH(float fieldOfViewRadians, float aspectRatio, float zNear, float zFar)
 {
-	const float h = core::reciprocal<float>(tanf(fieldOfViewRadians * 0.5f));
+	const float h = 1.f / tanf(fieldOfViewRadians * 0.5f);
 	_NBL_DEBUG_BREAK_IF(aspectRatio == 0.f); //division by zero
 	const float w = h / aspectRatio;
 
@@ -28,7 +31,7 @@ inline matrix<T, 4, 4> buildProjectionMatrixPerspectiveFovRH(float fieldOfViewRa
 template<typename T>
 inline matrix<T, 4, 4> buildProjectionMatrixPerspectiveFovLH(float fieldOfViewRadians, float aspectRatio, float zNear, float zFar)
 {
-	const float h = core::reciprocal<float>(tanf(fieldOfViewRadians * 0.5f));
+	const float h = 1.f / tanf(fieldOfViewRadians * 0.5f);
 	_NBL_DEBUG_BREAK_IF(aspectRatio == 0.f); //division by zero
 	const float w = h / aspectRatio;
 

@@ -400,7 +400,7 @@ class IGPUCommandPool : public IBackendObject
                 } m_header;
 
             public:
-                static inline constexpr uint32_t StorageSize = CommandSegmentSize - core::roundUp(sizeof(header_t),alignof(ICommand));
+                static inline constexpr uint32_t StorageSize = CommandSegmentSize - hlsl::roundUp(sizeof(header_t),alignof(ICommand));
 
                 inline CCommandSegment(CCommandSegment* prev):
                     m_header(nullptr, 0u, 0u, alignof(ICommand), StorageSize)

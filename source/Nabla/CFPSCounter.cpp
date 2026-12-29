@@ -60,10 +60,10 @@ void CFPSCounter::registerFrame(const std::chrono::high_resolution_clock::time_p
 
 	if (delta >= std::chrono::milliseconds(1500) )
 	{
-		const double invDelta = core::reciprocal ( (double) delta.count() );
+		const double invDelta = 1.0 / (double) delta.count();
 
-		FPS = core::ceil<double>( (static_cast<double>(decltype(delta)::period::den) * FramesCounted)  * invDelta );
-		PrimitiveAverage = core::ceil<double>( (static_cast<double>(decltype(delta)::period::den) * PrimitivesCounted ) * invDelta);
+		FPS = hlsl::ceil<double>( (static_cast<double>(decltype(delta)::period::den) * FramesCounted)  * invDelta );
+		PrimitiveAverage = hlsl::ceil<double>( (static_cast<double>(decltype(delta)::period::den) * PrimitivesCounted ) * invDelta);
 
 		FramesCounted = 0;
 		PrimitivesCounted = 0;

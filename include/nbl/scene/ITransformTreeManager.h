@@ -402,7 +402,7 @@ class ITransformTreeManager : public virtual core::IReferenceCounted
 				if (reqs.transformCount)
 				{
 					constexpr uint32_t kNodesInATransform = sizeof(ITransformTree::relative_transform_t)/sizeof(uint32_t);
-					reqs.transformScratchCount = reqs.transformCount+core::roundUp(reqs.nodeCount,kNodesInATransform);
+					reqs.transformScratchCount = reqs.transformCount+hlsl::roundUp(reqs.nodeCount,kNodesInATransform);
 				}
 				return reqs;
 			}
@@ -811,15 +811,15 @@ class ITransformTreeManager : public virtual core::IReferenceCounted
 			const uint64_t ssboOffsetAlignment = limits.minSSBOAlignment;
 			if (prop_ix!=ITransformTree::relative_transform_prop_ix)
 			{
-				offset = core::roundUp(offset+sizeof(ITransformTree::relative_transform_t),ssboOffsetAlignment);
+				offset = hlsl::roundUp(offset+sizeof(ITransformTree::relative_transform_t),ssboOffsetAlignment);
 				if (prop_ix!=ITransformTree::parent_prop_ix)
 				{
-					offset = core::roundUp(offset+sizeof(ITransformTree::parent_t),ssboOffsetAlignment);
+					offset = hlsl::roundUp(offset+sizeof(ITransformTree::parent_t),ssboOffsetAlignment);
 					if (prop_ix!=ITransformTree::modified_stamp_prop_ix)
 					{
-						offset = core::roundUp(offset+sizeof(ITransformTree::modified_stamp_t),ssboOffsetAlignment);
+						offset = hlsl::roundUp(offset+sizeof(ITransformTree::modified_stamp_t),ssboOffsetAlignment);
 						if (prop_ix!=ITransformTree::recomputed_stamp_prop_ix)
-							return core::roundUp(offset+sizeof(ITransformTree::recomputed_stamp_t),ssboOffsetAlignment);
+							return hlsl::roundUp(offset+sizeof(ITransformTree::recomputed_stamp_t),ssboOffsetAlignment);
 					}
 				}
 			}

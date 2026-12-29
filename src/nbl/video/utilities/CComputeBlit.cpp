@@ -32,7 +32,7 @@ auto CComputeBlit::createAndCachePipelines(const SPipelinesCreateInfo& info) -> 
 	const auto& limits = m_device->getPhysicalDevice()->getLimits();
 	retval.workgroupSize = 0x1u<<info.workgroupSizeLog2;
 	if (retval.workgroupSize <limits.maxSubgroupSize)
-		retval.workgroupSize = core::roundDownToPoT(limits.maxComputeWorkGroupInvocations);
+		retval.workgroupSize = hlsl::roundDownToPoT(limits.maxComputeWorkGroupInvocations);
 	// the absolute minimum needed to store a single pixel of a worst case format (precise, all 4 channels)
 	constexpr size_t singlePixelStorage = sizeof(float32_t);
 	// also slightly more memory is needed to even have a skirt of any size, and we need at least 2 buffers to ping-pong, and this value be better PoT

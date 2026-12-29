@@ -761,7 +761,7 @@ private:
 			p1 = segment.originalBezier->P1[MajorIdx], 
 			p2 = segment.originalBezier->P2[MajorIdx];
 		//assert(p0 <= p1 && p1 <= p2); (PRECISION ISSUES ARISE ONCE MORE)
-		return abs(p1 - p0) <= nbl::core::exp2(-24.0) && abs(p2 - p0) <= nbl::hlsl::exp(-24.0f);
+		return abs(p1 - p0) <= nbl::hlsl::exp2(-24.0) && abs(p2 - p0) <= nbl::hlsl::exp(-24.0f);
 	}
 
 	std::array<float_t, 2> intersectSegments(const Segment& lhs, const Segment& rhs)

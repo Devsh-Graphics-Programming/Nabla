@@ -195,7 +195,7 @@ void CSceneNodeAnimatorCameraFPS::animateNode(IDummyTransformationSceneNode* nod
 
 	// set target
 
-	target.set(0,0, core::max(1.f, core::length(pos)[0]), 1.f);
+	target.set(0,0, hlsl::max(1.f, hlsl::length(pos)), 1.f);
 	core::vectorSIMDf movedir = target;
 
 	core::matrix3x4SIMD mat;
@@ -220,7 +220,7 @@ void CSceneNodeAnimatorCameraFPS::animateNode(IDummyTransformationSceneNode* nod
 	}
 
 	movedir.makeSafe3D();
-	movedir = core::normalize(movedir);
+	movedir = hlsl::normalize(movedir);
 
 	if (CursorKeys[EKA_MOVE_FORWARD])
 		pos += movedir * timeDiff * MoveSpeed;
@@ -232,14 +232,14 @@ void CSceneNodeAnimatorCameraFPS::animateNode(IDummyTransformationSceneNode* nod
 
 	core::vectorSIMDf strafevect; strafevect.set(target);
 	if (camera->getLeftHanded())
-		strafevect = core::cross(strafevect,camera->getUpVector());
+		strafevect = hlsl::cross(strafevect,camera->getUpVector());
 	else
-		strafevect = core::cross(camera->getUpVector(),strafevect);
+		strafevect = hlsl::cross(camera->getUpVector(),strafevect);
 
 	if (NoVerticalMovement)
 		strafevect.Y = 0.0f;
 
-	strafevect = core::normalize(strafevect);
+	strafevect = hlsl::normalize(strafevect);
 
 	if (CursorKeys[EKA_STRAFE_LEFT])
 		pos += strafevect * timeDiff * MoveSpeed;

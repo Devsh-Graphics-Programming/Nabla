@@ -271,7 +271,7 @@ class ILevelOfDetailLibrary : public virtual core::IReferenceCounted
 		}
         static inline size_t computeTableReservedSize(const uint64_t tableBufferSize)
         {
-			return core::roundUp(AddressAllocator::reserved_size(1u,maxTableCapacity(tableBufferSize),1u),_NBL_SIMD_ALIGNMENT);
+			return hlsl::roundUp(AddressAllocator::reserved_size(1u,maxTableCapacity(tableBufferSize),1u),_NBL_SIMD_ALIGNMENT);
         }
 
 

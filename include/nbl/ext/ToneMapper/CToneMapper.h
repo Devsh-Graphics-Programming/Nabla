@@ -28,8 +28,8 @@ class CToneMapper : public core::IReferenceCounted, public core::InterfaceUnmova
 		{
 				inline void setAdaptationFactorFromFrameDelta(float frameDeltaSeconds, float upAdaptationPerSecondLog2=-1.1f, float downAdaptationPerSecondLog2=-0.2f)
 				{
-					float up = core::exp2(upAdaptationPerSecondLog2*frameDeltaSeconds);
-					float down = core::exp2(downAdaptationPerSecondLog2*frameDeltaSeconds);
+					float up = hlsl::exp2(upAdaptationPerSecondLog2*frameDeltaSeconds);
+					float down = hlsl::exp2(downAdaptationPerSecondLog2*frameDeltaSeconds);
 
 					upExposureAdaptationFactorAsHalf = static_cast<hlsl::float16_t>(up);
 					downExposureAdaptationFactorAsHalf = static_cast<hlsl::float16_t>(down);

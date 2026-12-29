@@ -76,8 +76,8 @@ void CSTLMeshFileLoader::initialize()
 
 			SVertexInputParams mbInputParams;
 			const auto stride = positionFormatByteSize + colorFormatByteSize + normalFormatByteSize;
-			mbInputParams.enabledBindingFlags |= core::createBitmask({ 0 });
-			mbInputParams.enabledAttribFlags |= core::createBitmask({ POSITION_ATTRIBUTE, NORMAL_ATTRIBUTE, withColorAttribute ? COLOR_ATTRIBUTE : 0 });
+			mbInputParams.enabledBindingFlags |= hlsl::createBitmask({ 0 });
+			mbInputParams.enabledAttribFlags |= hlsl::createBitmask({ POSITION_ATTRIBUTE, NORMAL_ATTRIBUTE, withColorAttribute ? COLOR_ATTRIBUTE : 0 });
 			mbInputParams.bindings[0] = { stride, EVIR_PER_VERTEX };
 
 			mbInputParams.attributes[POSITION_ATTRIBUTE].format = EF_R32G32B32_SFLOAT;

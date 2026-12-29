@@ -159,15 +159,15 @@ void CCameraSceneNode::render()
 {
 	core::vectorSIMDf pos;
 	pos.set(getAbsolutePosition());
-	core::vectorSIMDf tgtv = core::normalize(Target - pos);
+	core::vectorSIMDf tgtv = hlsl::normalize(Target - pos);
 
 	// if upvector and vector to the target are the same, we have a
 	// problem. so solve this problem:
-	core::vectorSIMDf up = core::normalize(UpVector);
+	core::vectorSIMDf up = hlsl::normalize(UpVector);
 
-	core::vectorSIMDf dp = core::dot(tgtv,up);
+	const float dp = hlsl::dot(tgtv,up);
 
-	if (core::iszero(core::abs(dp)[0]-1.f))
+	if (hlsl::abs(hlsl::abs(dp)-1.f) <= core::ROUNDING_ERROR<float>())
 	{
 		up.X += 0.5f;
 	}

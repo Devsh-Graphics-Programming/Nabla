@@ -62,7 +62,7 @@ inline uint64_t getOutputBufferSize(
     vector<bool, N> axesDone = promote<vector<bool, N>, bool>(false);
     for (uint16_t i = 0; i <= passIx; i++)
         axesDone[axisPassOrder[i]] = true;
-    const vector<uint32_t, N> passOutputDimension = lerp(inputDimensions, paddedDimensions, axesDone);
+    const vector<uint32_t, N> passOutputDimension = hlsl::select(axesDone, paddedDimensions, inputDimensions);
     uint64_t numberOfComplexElements = uint64_t(numChannels);
     for (uint16_t i = 0; i < N; i++)
         numberOfComplexElements *= uint64_t(passOutputDimension[i]);
@@ -98,7 +98,7 @@ inline uint64_t getOutputBufferSizeConvolution(
     vector<bool, N> axesDone = promote<vector<bool, N>, bool>(false);
     for (uint16_t i = 0; i <= passIx; i++)
         axesDone[axisPassOrder[i]] = true;
-    const vector<uint32_t, N> passOutputDimension = lerp(inputDimensions, paddedDimensions, axesDone);
+    const vector<uint32_t, N> passOutputDimension = hlsl::select(axesDone, paddedDimensions, inputDimensions);
     uint64_t numberOfComplexElements = uint64_t(numChannels);
     for (uint16_t i = 0; i < N; i++)
         numberOfComplexElements *= uint64_t(passOutputDimension[i]);

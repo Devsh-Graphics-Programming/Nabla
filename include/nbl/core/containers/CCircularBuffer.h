@@ -3,7 +3,7 @@
 
 #include "nbl/core/decl/Types.h"
 #include "nbl/core/memory/memory.h"
-#include "nbl/core/math/intutil.h"
+#include "nbl/builtin/hlsl/math/intutil.hlsl"
 
 #include <atomic>
 #include <thread>
@@ -38,7 +38,7 @@ protected:
 
     explicit CConstantRuntimeSizedCircularBufferBase(size_t cap) : m_mem(nullptr), m_capacity(cap)
     {
-        assert(core::isPoT(cap));
+        assert(hlsl::isPoT(cap));
 
         const size_t s = sizeof(T) * m_capacity;
         m_mem = _NBL_ALIGNED_MALLOC(s, Alignment);
@@ -96,7 +96,7 @@ private:
 template <typename T, size_t S>
 class CCompileTimeSizedCircularBufferBase : public CCircularBufferCommonBase
 {
-    static_assert(core::isPoT(S), "Circular buffer capacity must be PoT!");
+    static_assert(hlsl::isPoT(S), "Circular buffer capacity must be PoT!");
 
     static constexpr inline auto StorageSize = sizeof(T) * S;
 

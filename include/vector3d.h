@@ -203,12 +203,12 @@ namespace core
 		(in degrees) represented by this vector. */
 		vector3d<T> rotationToDirection(const vector3d<T> & forwards = vector3d<T>(0, 0, 1)) const
 		{
-			const double cr = cos( hlsl::radians(X) );
-			const double sr = sin( hlsl::radians(X) );
-			const double cp = cos( hlsl::radians(Y) );
-			const double sp = sin( hlsl::radians(Y) );
-			const double cy = cos( hlsl::radians(Z) );
-			const double sy = sin( hlsl::radians(Z) );
+			const double cr = hlsl::cos( hlsl::radians(X) );
+			const double sr = hlsl::sin( hlsl::radians(X) );
+			const double cp = hlsl::cos( hlsl::radians(Y) );
+			const double sp = hlsl::sin( hlsl::radians(Y) );
+			const double cy = hlsl::cos( hlsl::radians(Z) );
+			const double sy = hlsl::sin( hlsl::radians(Z) );
 
 			const double srsp = sr*sp;
 			const double crsp = cr*sp;

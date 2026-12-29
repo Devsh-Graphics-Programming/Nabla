@@ -1,8 +1,5 @@
 #ifndef _NBL_BUILTIN_HLSL_MATH_LINALG_BASIC_INCLUDED_
 #define _NBL_BUILTIN_HLSL_MATH_LINALG_BASIC_INCLUDED_
-#ifndef __HLSL_VERSION
-#include <nbl/core/math/glslFunctions.h>
-#endif
 #include <nbl/builtin/hlsl/cpp_compat.hlsl>
 #include <nbl/builtin/hlsl/matrix_utils/matrix_traits.hlsl>
 #include <nbl/builtin/hlsl/macros.h>

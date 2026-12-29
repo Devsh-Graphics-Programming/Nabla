@@ -426,8 +426,8 @@ core::smart_refctd_ptr<ICPUPolygonGeometry> CGeometryCreator::createSphere(float
 	// fill vertices
 	{
 		// calculate the angle which separates all points in a circle
-		const float AngleX = 2 * core::PI<float>() / polyCountX;
-		const float AngleY = core::PI<float>() / polyCountY;
+		const float AngleX = 2 * hlsl::numbers::pi<float> / polyCountX;
+		const float AngleY = hlsl::numbers::pi<float> / polyCountY;
 
 		double axz;
 
@@ -461,7 +461,7 @@ core::smart_refctd_ptr<ICPUPolygonGeometry> CGeometryCreator::createSphere(float
 				//if (y==0)
 				//{
 				if (normal.y != -1.0f && normal.y != 1.0f)
-					tu = static_cast<float>(acos(core::clamp(normal.x / sinay, -1.0, 1.0)) * 0.5 * numbers::inv_pi<float32_t>);
+					tu = static_cast<float>(acos(hlsl::clamp(normal.x / sinay, -1.0, 1.0)) * 0.5 * numbers::inv_pi<float32_t>);
 				if (normal.z < 0.0f)
 					tu = 1 - tu;
 				//}
@@ -644,7 +644,7 @@ core::smart_refctd_ptr<ICPUPolygonGeometry> CGeometryCreator::createCone(
 		}
 	}
 
-	const float step = (2.f*core::PI<float>()) / tesselation;
+	const float step = (2.f*hlsl::numbers::pi<float>) / tesselation;
 
 	const hlsl::float32_t3 apexVertexCoords(oblique, length, 0.0f);
 

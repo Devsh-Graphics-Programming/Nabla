@@ -267,7 +267,7 @@ class CLinearSpline : public ISpline
             inline float findNextBlockChange(const float& param) const
             {
                 hlsl::float32_t4 startingNegFrac = posHelper(param);
-                startingNegFrac = floor(startingNegFrac)-startingNegFrac;
+                startingNegFrac = hlsl::floor(startingNegFrac)-startingNegFrac;
                 hlsl::float32_t4 dir = directionHelper(param);
                 float changes[3];
                 for (uint32_t i=0; i<3; i++)
@@ -566,7 +566,7 @@ class CQuadraticSpline : public ISpline
 						seg.weights[1] = endPt-startPt;
 						seg.weights[0] = hlsl::float32_t4(0.0f);
 					}
-					else if (std::abs(dot(seg.weights[0],seg.weights[1]))>std::sqrt(bLen*dot(seg.weights[0],seg.weights[0]))*0.999999f)
+					else if (std::abs(hlsl::dot(seg.weights[0],seg.weights[1]))>std::sqrt(bLen*hlsl::dot(seg.weights[0],seg.weights[0]))*0.999999f)
 					{
 						seg.weights[1] = endPt-startPt;
 						seg.weights[0] = hlsl::float32_t4(0.0f);
@@ -687,7 +687,7 @@ class CQuadraticSpline : public ISpline
 				inline float findNextBlockChange(const float& param) const
 				{
 					hlsl::float32_t4 startingNegFrac = posHelper(param);
-					startingNegFrac = floor(startingNegFrac)-startingNegFrac;
+					startingNegFrac = hlsl::floor(startingNegFrac)-startingNegFrac;
 					hlsl::float32_t4 dir = directionHelper(param);
 					float changes[3];
 					for (uint32_t i=0; i<3; i++)

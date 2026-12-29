@@ -321,7 +321,7 @@ public:
 				void setTexture(const VTID& _vtid, float _scale)
 				{
 					tex.vtid = _vtid;
-					core::uintBitsToFloat(tex.scale) = _scale;
+					tex.scale = hlsl::bit_cast<uint32_t>(_scale);
 				}
 				hlsl::float32_t3 getConst() const
 				{

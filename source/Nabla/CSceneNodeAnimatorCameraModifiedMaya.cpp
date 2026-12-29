@@ -54,21 +54,21 @@ void CSceneNodeAnimatorCameraModifiedMaya::setZoomAndRotationBasedOnTargetAndPos
 	float angleX = 0.0f;
 	float angleY = 0.0f;
 
-	const double tmp = core::degrees(atan2((double)relativeTarget.z, (double)relativeTarget.x));
+	const double tmp = hlsl::degrees(atan2((double)relativeTarget.z, (double)relativeTarget.x));
 	angleX = tmp;
 	if (angleX < 0)
 		angleX += 360;
 	if (angleX >= 360)
 		angleX -= 360;
 
-	const double z1 = core::sqrt(relativeTarget.x*relativeTarget.x + relativeTarget.z*relativeTarget.z);
-	angleY = (core::degrees(atan2((double)relativeTarget.y, (double)z1)) - 0.0);
+	const double z1 = hlsl::sqrt(relativeTarget.x*relativeTarget.x + relativeTarget.z*relativeTarget.z);
+	angleY = (hlsl::degrees(atan2((double)relativeTarget.y, (double)z1)) - 0.0);
 	if (angleY < 0)
 		angleY += 360;
 	if (angleY >= 360)
 		angleY -= 360;
 
-	CurrentZoom = core::sqrt(core::dot(relativeTarget, relativeTarget)[0]); 
+	CurrentZoom = hlsl::sqrt(hlsl::dot(relativeTarget, relativeTarget));
 	OldTarget = target;
 	RotX = 360-angleX;
 	RotY = angleY;
@@ -195,7 +195,7 @@ void CSceneNodeAnimatorCameraModifiedMaya::animateNode(IDummyTransformationScene
 		{
 			core::vectorSIMDf pos; pos.set(camera->getPosition());
 			// unit length
-			zoomTarget = core::normalize(camera->getTarget() - pos);
+			zoomTarget = hlsl::normalize(camera->getTarget() - pos);
 			// `zoomTarget` should really be called `moveBackTarget` cause its really a delta
 			// difference in distance between real and minimum
 			zoomTarget *= (-CurrentZoom + minDistance);
@@ -212,18 +212,18 @@ void CSceneNodeAnimatorCameraModifiedMaya::animateNode(IDummyTransformationScene
 
 	core::vectorSIMDf other = tvectX;
 	if(camera->getLeftHanded())
-		tvectX = core::normalize(core::cross(tvectX,camera->getUpVector()));
+		tvectX = hlsl::normalize(hlsl::cross(tvectX,camera->getUpVector()));
 	else
-		tvectX = core::normalize(core::cross(camera->getUpVector(), tvectX));
+		tvectX = hlsl::normalize(hlsl::cross(camera->getUpVector(), tvectX));
 
 	core::vectorSIMDf tvectY = va->getFarLeftDown() - va->getFarRightDown();
 	if (camera->getUpVector().Y<0.f)
 		other *= -1.f;
 	
 	if(camera->getLeftHanded())
-		tvectY = core::normalize(core::cross(other, tvectY));
+		tvectY = hlsl::normalize(hlsl::cross(other, tvectY));
 	else
-		tvectY = core::normalize(core::cross(tvectY, other));
+		tvectY = hlsl::normalize(hlsl::cross(tvectY, other));
 
 			
 	if ((isMouseKeyDown(1) || isMouseKeyDown(2)) && !(StepZooming || Zooming))
@@ -273,7 +273,7 @@ void CSceneNodeAnimatorCameraModifiedMaya::animateNode(IDummyTransformationScene
 	// Rotation ------------------------------------
 	auto getValueDependentOnHandOrientation = [&](const float& expression)
 	{
-		return core::mix<float, bool>(-expression, expression, camera->getLeftHanded());
+		return camera->getLeftHanded() ? expression : -expression;
 	};
 
 	if (isMouseKeyDown(0) && !(StepZooming || Zooming))
@@ -309,7 +309,7 @@ void CSceneNodeAnimatorCameraModifiedMaya::animateNode(IDummyTransformationScene
 
 	camera->setTarget((translateTarget + zoomTarget).getAsVector3df());
 
-	if (core::length(zoomTarget)[0]>0.00001f)
+	if (hlsl::length(zoomTarget)>0.00001f)
 		OldTarget = camera->getTarget();
 
 
@@ -320,8 +320,8 @@ void CSceneNodeAnimatorCameraModifiedMaya::animateNode(IDummyTransformationScene
 	position.Y = target.Y;
 	position.Z = target.Z;
 	
-	position.rotateXYByRAD(core::radians(nRotY), target);
-	position.rotateXZByRAD(-core::radians(nRotX), target);
+	position.rotateXYByRAD(hlsl::radians(nRotY), target);
+	position.rotateXZByRAD(-hlsl::radians(nRotX), target);
 
 	camera->setPosition(position.getAsVector3df());
 
@@ -330,8 +330,8 @@ void CSceneNodeAnimatorCameraModifiedMaya::animateNode(IDummyTransformationScene
 	// jox: fixed bug: jitter when rotating to the top and bottom of y
 
 	core::vectorSIMDf UpVector(0.0f, 1.0f, 0.0f);
-    UpVector.rotateXYByRAD(-core::radians(nRotY));
-    UpVector.rotateXZByRAD(core::PI<float>()-core::radians(nRotX));
+    UpVector.rotateXYByRAD(-hlsl::radians(nRotY));
+    UpVector.rotateXZByRAD(hlsl::numbers::pi<float>-hlsl::radians(nRotX));
 
 	camera->setUpVector(UpVector);
 }

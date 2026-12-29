@@ -62,7 +62,7 @@ class LinearAddressAllocator : public AddressAllocatorBase<LinearAddressAllocato
             if (bytes==0 || alignment>Base::maxRequestableAlignment)
                 return invalid_address;
 
-            size_type result = core::roundUp(cursor,alignment);
+            size_type result = hlsl::roundUp(cursor,alignment);
             size_type newCursor = result+bytes;
             if (newCursor>bufferSize || newCursor<cursor) // the extra OR checks for wraparound
                 return invalid_address;
@@ -86,7 +86,7 @@ class LinearAddressAllocator : public AddressAllocatorBase<LinearAddressAllocato
         //! Conservative estimate, max_size() gives largest size we are sure to be able to allocate
         inline size_type    max_size() const noexcept
         {
-            auto worstCursor = roundUp(cursor,Base::maxRequestableAlignment);
+            auto worstCursor = hlsl::roundUp(cursor,Base::maxRequestableAlignment);
             if (worstCursor<bufferSize)
                 return bufferSize-worstCursor;
             return 0u;

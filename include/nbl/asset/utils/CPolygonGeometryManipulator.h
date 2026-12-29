@@ -303,7 +303,7 @@ class NBL_API2 CPolygonGeometryManipulator
 			{
 				case EEM_POSITIONS:
 					errorFunc = [](core::vectorSIMDf _d1, core::vectorSIMDf _d2) -> core::vectorSIMDf {
-						return core::abs(_d1 - _d2);
+						return hlsl::abs(_d1 - _d2);
 					};
 					break;
 				case EEM_ANGLES:
@@ -311,12 +311,12 @@ class NBL_API2 CPolygonGeometryManipulator
 						_d1.w = _d2.w = 0.f;
 						if ((_d1==core::vectorSIMDf(0.f)).all() || (_d2==core::vectorSIMDf(0.f)).all())
 							return core::vectorSIMDf(-INFINITY);
-						return core::dot(_d1, _d2) / (core::length(_d1) * core::length(_d2));
+						return hlsl::dot(_d1, _d2) / (hlsl::length(_d1) * hlsl::length(_d2));
 					};
 					break;
 				case EEM_QUATERNION:
 					errorFunc = [](core::vectorSIMDf _d1, core::vectorSIMDf _d2)->core::vectorSIMDf {
-						return core::dot(_d1, _d2) / (core::length(_d1) * core::length(_d2));
+						return hlsl::dot(_d1, _d2) / (hlsl::length(_d1) * hlsl::length(_d2));
 					};
 					break;
 				default:
@@ -525,7 +525,7 @@ class NBL_API2 CPolygonGeometryManipulator
 				const uint32_t jointCount = meshbuffer->getJointCount();
 				const auto jointIDAttr = meshbuffer->getJointIDAttributeIx();
 				const auto jointWeightAttrId = meshbuffer->getJointWeightAttributeIx();
-				const auto maxInfluences = core::min(meshbuffer->deduceMaxJointsPerVertex(), meshbuffer->getMaxJointsPerVertex());
+				const auto maxInfluences = hlsl::min(meshbuffer->deduceMaxJointsPerVertex(), meshbuffer->getMaxJointsPerVertex());
 				const uint32_t maxWeights = computeJointAABBs ? getFormatChannelCount(meshbuffer->getAttribFormat(jointWeightAttrId)):0u;
 				const auto* inverseBindPoses = meshbuffer->getInverseBindPoses();
 
@@ -662,7 +662,7 @@ class NBL_API2 CPolygonGeometryManipulator
 				
 				const bool iota = cpumb->getIndexType()==EIT_UNKNOWN||!cpumb->getIndexBufferBinding().buffer;
 				if (iota)
-					iotaLength = core::max(cpumb->getIndexCount(),iotaLength);
+					iotaLength = hlsl::max(cpumb->getIndexCount(),iotaLength);
 			}
 			core::smart_refctd_ptr<ICPUBuffer> iotaUint32Buffer;
 			if (iotaLength)

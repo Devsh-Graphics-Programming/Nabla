@@ -17,9 +17,9 @@ class CGLTFPipelineMetadata final : public IRenderpassIndependentPipelineMetadat
 
         enum E_ALPHA_MODE : uint32_t
         {
-            EAM_OPAQUE = core::createBitmask({0}),
-            EAM_MASK = core::createBitmask({1}),
-            EAM_BLEND = core::createBitmask({2})
+            EAM_OPAQUE = hlsl::createBitmask({0}),
+            EAM_MASK = hlsl::createBitmask({1}),
+            EAM_BLEND = hlsl::createBitmask({2})
         };
 
         //! This struct is compliant with GLSL's std140 and std430 layouts
@@ -39,11 +39,11 @@ class CGLTFPipelineMetadata final : public IRenderpassIndependentPipelineMetadat
 
             enum E_GLTF_TEXTURES : uint32_t
             {
-                EGT_BASE_COLOR_TEXTURE = core::createBitmask<uint8_t>({ 0 }),
-                EGT_METALLIC_ROUGHNESS_TEXTURE = core::createBitmask<uint8_t>({ 1 }),
-                EGT_NORMAL_TEXTURE = core::createBitmask<uint8_t>({ 2 }),
-                EGT_OCCLUSION_TEXTURE = core::createBitmask<uint8_t>({ 3 }),
-                EGT_EMISSIVE_TEXTURE = core::createBitmask<uint8_t>({ 4 }),
+                EGT_BASE_COLOR_TEXTURE = hlsl::createBitmask<uint8_t>({ 0 }),
+                EGT_METALLIC_ROUGHNESS_TEXTURE = hlsl::createBitmask<uint8_t>({ 1 }),
+                EGT_NORMAL_TEXTURE = hlsl::createBitmask<uint8_t>({ 2 }),
+                EGT_OCCLUSION_TEXTURE = hlsl::createBitmask<uint8_t>({ 3 }),
+                EGT_EMISSIVE_TEXTURE = hlsl::createBitmask<uint8_t>({ 4 }),
                 EGT_COUNT = 5,
             };
 

@@ -19,7 +19,7 @@ CDraw3DLine::CDraw3DLine(const core::smart_refctd_ptr<video::ILogicalDevice>& de
 	{
 		asset::SPushConstantRange range;
 		range.offset = 0u;
-		range.size = sizeof(core::matrix4SIMD);
+		range.size = sizeof(hlsl::float32_t4x4);
 		range.stageFlags = asset::IShader::ESS_VERTEX;
 		layout = device->createPipelineLayout(&range, &range + 1);
 	}

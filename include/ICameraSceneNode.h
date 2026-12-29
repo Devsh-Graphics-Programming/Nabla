@@ -33,7 +33,7 @@ class ICameraSceneNode : public ISceneNode
 							const core::vector3df& rotation = core::vector3df(0,0,0),
 							const core::vector3df& scale = core::vector3df(1.0f,1.0f,1.0f)) :
 										ISceneNode(parent, mgr, id, position, rotation, scale),
-										Fovy(core::PI<float>()/2.5f), Aspect(16.f/9.f),
+										Fovy(hlsl::numbers::pi<float>/2.5f), Aspect(16.f/9.f),
 										ZNear(1.0f), ZFar(3000.0f), leftHanded(true) {}
 
 		//! Sets the projection matrix of the camera.
@@ -198,7 +198,7 @@ class ICameraSceneNode : public ISceneNode
 		float ZFar;	// Z-value of the far view-plane.
 
 		// actual projection matrix used
-		core::matrix4SIMD projMatrix;
+		hlsl::float32_t4x4 projMatrix;
 
 		bool leftHanded;
 };

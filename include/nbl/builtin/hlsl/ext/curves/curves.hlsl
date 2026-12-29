@@ -403,7 +403,7 @@ struct EllipticalArcInfo
 			return false;
 		if (angleBounds.y == angleBounds.x)
 			return false;
-		if (abs(angleBounds.y - angleBounds.x) > 2.0 * nbl::core::PI<float_t>())
+		if (abs(angleBounds.y - angleBounds.x) > 2.0 * nbl::hlsl::numbers::pi<float_t>)
 			return false;
 		return true;
 	}
@@ -525,8 +525,8 @@ public:
 	{
 		const float_t2 cusps = curve.findCusps();
 
-		const float_t t0 = nbl::core::min(cusps[0], cusps[1]);
-		const float_t t1 = nbl::core::max(cusps[0], cusps[1]);
+		const float_t t0 = nbl::hlsl::min(cusps[0], cusps[1]);
+		const float_t t1 = nbl::hlsl::max(cusps[0], cusps[1]);
 
 		const bool firstCusp = t0 > 0.0 && t0 < 1.0;
 		const bool secondCusp = t1 > 0.0 && t1 < 1.0;
