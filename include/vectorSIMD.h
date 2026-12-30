@@ -21,6 +21,7 @@
 #include <math.h>
 
 #include "nbl/core/alloc/AlignedBase.h"
+#include "nbl/core/math/intutil.h"
 #include "vector2d.h"
 #include "vector3d.h"
 
