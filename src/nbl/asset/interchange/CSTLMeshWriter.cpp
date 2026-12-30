@@ -4,7 +4,7 @@
 // See the original file in irrlicht source for authors
 #include "nbl/system/ISystem.h"
 #include "nbl/system/IFile.h"
-#include <nbl/builtin/hlsl/math/plane.hlsl>
+
 #include "CSTLMeshWriter.h"
 #include "SColor.h"
 
@@ -114,7 +114,7 @@ inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& no
             }
         }
 
-		hlsl::float32_t3 normal = hlsl::plane<float>::create(hlsl::float32_t3(v[0]), hlsl::float32_t3(v[1]), hlsl::float32_t3(v[2])).getNormal();
+		hlsl::float32_t3 normal = hlsl::normalize(hlsl::cross(hlsl::float32_t3(v[1] - v[0]), hlsl::float32_t3(v[2] - v[0])));
 		hlsl::float32_t3 vertex1 = hlsl::float32_t3(v[2]);
 		hlsl::float32_t3 vertex2 = hlsl::float32_t3(v[1]);
 		hlsl::float32_t3 vertex3 = hlsl::float32_t3(v[0]);
@@ -124,7 +124,7 @@ inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& no
 			vertex1.x = -vertex1.x;
 			vertex2.x = -vertex2.x;
 			vertex3.x = -vertex3.x;
-			normal = hlsl::plane<float>::create(vertex1, vertex2, vertex3).getNormal();
+			normal = hlsl::normalize(hlsl::cross(vertex2 - vertex1, vertex3 - vertex1));
 		};
 
 		if (!(context->params.flags & E_WRITER_FLAGS::EWF_MESH_IS_RIGHT_HANDED))
@@ -371,7 +371,7 @@ void CSTLMeshWriter::writeFaceText(
 	hlsl::float32_t3 vertex1 = hlsl::float32_t3(v3);
 	hlsl::float32_t3 vertex2 = hlsl::float32_t3(v2);
 	hlsl::float32_t3 vertex3 = hlsl::float32_t3(v1);
-	hlsl::float32_t3 normal = hlsl::plane<float>::create(vertex1, vertex2, vertex3).getNormal();
+	hlsl::float32_t3 normal = hlsl::normalize(hlsl::cross(vertex2 - vertex1, vertex3 - vertex1));
 	std::string tmp;
 
 	auto flipVectors = [&]()
@@ -379,7 +379,7 @@ void CSTLMeshWriter::writeFaceText(
 		vertex1.x = -vertex1.x;
 		vertex2.x = -vertex2.x;
 		vertex3.x = -vertex3.x;
-		normal = hlsl::plane<float>::create(vertex1, vertex2, vertex3).getNormal();
+		normal = hlsl::normalize(hlsl::cross(vertex2 - vertex1, vertex3 - vertex1));
 	};
 	
 	if (!(context->writeContext.params.flags & E_WRITER_FLAGS::EWF_MESH_IS_RIGHT_HANDED))

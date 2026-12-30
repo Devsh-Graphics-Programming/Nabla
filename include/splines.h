@@ -9,7 +9,7 @@
 #include <cmath>       /* sqrt */
 
 #include <vector>
-#include <nbl/builtin/hlsl/vector_utils/vector_utils.hlsl>
+#include "nbl/builtin/hlsl/cpp_compat.hlsl"
 
 
 namespace nbl
@@ -580,9 +580,9 @@ class CQuadraticSpline : public ISpline
 				{
 					parameterLength = currentApproxLen;
 
-					float a = 4.f*hlsl::lengthsquared(weights[0]);
+					float a = 4.f*hlsl::dot(weights[0],weights[0]);
 					float b = 4.f*hlsl::dot(weights[0],weights[1]);
-					float c = hlsl::lengthsquared(weights[1]);
+					float c = hlsl::dot(weights[1],weights[1]);
 
 					integrationConstants[0] = 0.25f*b/a;
 					integrationConstants[1] = sqrtf(c) * integrationConstants[0];
@@ -620,9 +620,9 @@ class CQuadraticSpline : public ISpline
 						auto differential = directionHelper(parameter);
 						float differentialLen = hlsl::length(differential);
 						
-						float a = 4.f*hlsl::lengthsquared(weights[0]);
+						float a = 4.f*hlsl::dot(weights[0],weights[0]);
 						float b = 4.f*hlsl::dot(weights[0],weights[1]);
-						float c = hlsl::lengthsquared(weights[1]);
+						float c = hlsl::dot(weights[1],weights[1]);
 
 						//float x = parameter;
 

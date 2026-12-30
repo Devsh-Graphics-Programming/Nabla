@@ -768,7 +768,7 @@ class IImage : public virtual core::IReferenceCounted
 				//if (!formatHasAspects(m_creationParams.format,subresource.aspectMask))
 					//return false;
 				// The aspectMask member of imageSubresource must only have a single bit set
-				if (hlsl::bitCount<uint32_t>(subresource.aspectMask.value) != 1u)
+				if (!hlsl::bitCount<uint32_t>(subresource.aspectMask.value) == 1u)
 					return false;
 				if (subresource.mipLevel >= m_creationParams.mipLevels)
 					return false;

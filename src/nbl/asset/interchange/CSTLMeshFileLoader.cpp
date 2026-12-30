@@ -254,14 +254,12 @@ SAssetBundle CSTLMeshFileLoader::loadAsset(system::IFile* _file, const IAssetLoa
 			colors.clear();
 		}
 
-		if ((normals.back() == hlsl::float32_t4()).all())
+		if (normals.back() == hlsl::float32_t4(0.f))
 		{
-			normals.back().set(
-				hlsl::plane(
-					*(positions.rbegin() + 2),
-					*(positions.rbegin() + 1),
-					*(positions.rbegin() + 0)).getNormal()
-			);
+			const auto vertex = positions.rbegin();
+			const auto edge1 = hlsl::float32_t3(vertex[1] - vertex[2]);
+			const auto edge2 = hlsl::float32_t3(vertex[0] - vertex[2]);
+			normals.back() = hlsl::float32_t4(hlsl::normalize(hlsl::cross(edge1, edge2)), 0.f);
 		}
 	} // end while (_file->getPos() < filesize)
 

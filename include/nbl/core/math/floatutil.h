@@ -25,6 +25,10 @@
 namespace nbl::core
 {
 
+class vectorSIMDf;
+class matrix3x4SIMD;
+class matrix4SIMD;
+
 //! Rounding error constant often used when comparing values. (TODO: remove)
 template<typename T>
 NBL_FORCE_INLINE T ROUNDING_ERROR();
@@ -32,6 +36,36 @@ template<>
 NBL_FORCE_INLINE float ROUNDING_ERROR<float>();
 template<>
 NBL_FORCE_INLINE double ROUNDING_ERROR<double>();
+template<>
+NBL_FORCE_INLINE vectorSIMDf ROUNDING_ERROR<vectorSIMDf>();
+template<>
+NBL_FORCE_INLINE matrix3x4SIMD ROUNDING_ERROR<matrix3x4SIMD>();
+template<>
+NBL_FORCE_INLINE matrix4SIMD ROUNDING_ERROR<matrix4SIMD>();
+
+#ifdef PI // make sure we don't collide with a define
+#undef PI
+#endif
+//! Constant for PI.
+template<typename T>
+NBL_FORCE_INLINE constexpr T PI()
+{
+	return T(3.14159265358979323846);
+}
+
+//! Constant for reciprocal of PI.
+template<typename T>
+NBL_FORCE_INLINE constexpr T RECIPROCAL_PI()
+{
+	return T(1.0) / PI<T>();
+}
+
+//! Constant for half of PI.
+template<typename T>
+NBL_FORCE_INLINE constexpr T HALF_PI()
+{
+	return PI<T>() * T(0.5);
+}
 
 namespace impl
 {
@@ -95,6 +129,103 @@ NBL_FORCE_INLINE bool isinf<float>(float val)
     //all exponent bits set, none mantissa bit set
     return (reinterpret_cast<uint32_t&>(val)&0x7fffffffu) == 0x7f800000u;
 }
+
+union FloatIntUnion32
+{
+	FloatIntUnion32(float f1 = 0.0f) : f(f1) {}
+	// Portable sign-extraction
+	bool sign() const { return (i >> 31) != 0; }
+
+	int32_t i;
+	float f;
+};
+
+//! Integer representation of a floating-point value and the reverse.
+#ifdef __NBL_FAST_MATH
+NBL_FORCE_INLINE uint32_t& IR(float& x)
+{
+	return reinterpret_cast<uint32_t&>(x);
+}
+NBL_FORCE_INLINE const uint32_t& IR(const float& x)
+{
+	return reinterpret_cast<const uint32_t&>(x);
+}
+NBL_FORCE_INLINE float& FR(uint32_t& x)
+{
+	return reinterpret_cast<float&>(x);
+}
+NBL_FORCE_INLINE const float& FR(const uint32_t& x)
+{
+	return reinterpret_cast<const float&>(x);
+}
+NBL_FORCE_INLINE float& FR(int32_t& x)
+{
+	return reinterpret_cast<float&>(x);
+}
+NBL_FORCE_INLINE const float& FR(const int32_t& x)
+{
+	return reinterpret_cast<const float&>(x);
+}
+#else
+// C++ full standard compat use memcpy
+static_assert(sizeof(float)==sizeof(uint32_t));
+NBL_FORCE_INLINE uint32_t IR(float x)
+{
+	uint32_t retval;
+	memcpy(&retval,&x,sizeof(float));
+	return retval;
+}
+NBL_FORCE_INLINE float FR(uint32_t x)
+{
+	float retval;
+	memcpy(&retval, &x, sizeof(float));
+	return retval;
+}
+NBL_FORCE_INLINE float FR(int32_t x)
+{
+	float retval;
+	memcpy(&retval, &x, sizeof(float));
+	return retval;
+}
+#endif
+
+enum E_ROUNDING_DIRECTION : int8_t
+{
+	ERD_DOWN = -1,
+	ERD_NEAREST = 0,
+	ERD_UP = 1
+};
+
+//! We compare the difference in ULP's (spacing between floating-point numbers, aka ULP=1 means there exists no float between).
+//\result true when numbers have a ULP <= maxUlpDiff AND have the same sign.
+NBL_FORCE_INLINE bool equalsByUlp(float a, float b, int maxUlpDiff) //consider
+{
+	// Based on the ideas and code from Bruce Dawson on
+	// http://www.altdevblogaday.com/2012/02/22/comparing-floating-point-numbers-2012-edition/
+	// When floats are interpreted as integers the two nearest possible float numbers differ just
+	// by one integer number. Also works the other way round, an integer of 1 interpreted as float
+	// is for example the smallest possible float number.
+
+	FloatIntUnion32 fa(a);
+	FloatIntUnion32 fb(b);
+
+	// Different signs, we could maybe get difference to 0, but so close to 0 using epsilons is better.
+	if (fa.sign() != fb.sign())
+	{
+		// Check for equality to make sure +0==-0
+		if (fa.i == fb.i)
+			return true;
+		return false;
+	}
+
+	// Find the difference in ULPs.
+	int ulpsDiff = (fa.i - fb.i);
+	if (ulpsDiff <= maxUlpDiff || -ulpsDiff >= -maxUlpDiff)
+		return true;
+
+	return false;
+}
+
 
 /** Floating point number in unsigned 11-bit floating point format shall be on eleven youngest bits of _fp. Used for ECT_UNSIGNED_INT_10F_11F_11F_REV attribute type (OpenGL's GL_UNSIGNED_INT_10F_11F_11F_REV). */
 inline float unpack11bitFloat(uint32_t _fp)
@@ -222,6 +353,10 @@ inline uint32_t to10bitFloat(float _f32)
 
 	return f10;
 }
+
+// TODO: move to HLSL
+uint32_t& floatBitsToUint(float& _f);
+uint32_t floatBitsToUint(float&& _f);
 
 }
 
