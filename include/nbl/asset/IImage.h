@@ -4,6 +4,7 @@
 #ifndef _NBL_ASSET_I_IMAGE_H_INCLUDED_
 #define _NBL_ASSET_I_IMAGE_H_INCLUDED_
 
+#include "nbl/type_traits.h"
 #include "nbl/core/util/bitflag.h"
 #include "nbl/core/containers/refctd_dynamic_array.h"
 
@@ -16,6 +17,7 @@
 
 #include "nbl/builtin/hlsl/enums.hlsl"
 #include "nbl/builtin/hlsl/cpp_compat/intrinsics.hlsl"
+#include "nbl/builtin/hlsl/functional.hlsl"
 
 #include <bitset>
 #include <compare>
@@ -211,13 +213,10 @@ class IImage : public virtual core::IReferenceCounted
 			{
 				return info.convert3DTexelStridesTo1DByteStrides(getTexelStrides());
 			}
-			template<glm::length_t N> requires (N == 3 || N == 4)
-			static inline uint64_t getLocalByteOffset(const glm::vec<N,uint32_t>& localXYZLayerOffset, const glm::vec<N,uint32_t>& byteStrides)
+			template<typename Vec> requires nbl::is_any_of_v<Vec,hlsl::uint32_t3,hlsl::uint32_t4>
+			static inline uint64_t getLocalByteOffset(const Vec& localXYZLayerOffset, const Vec& byteStrides)
 			{
-				uint64_t offset = 0;
-				for (uint32_t i = 0; i < N; ++i)
-					offset += uint64_t(localXYZLayerOffset[i]) * byteStrides[i];
-				return offset;
+				return hlsl::dot(localXYZLayerOffset,byteStrides);
 			}
 			inline uint64_t				getByteOffset(const hlsl::uint32_t4& localXYZLayerOffset, const hlsl::uint32_t4& byteStrides) const
 			{
@@ -856,7 +855,7 @@ class IImage : public virtual core::IReferenceCounted
 					return false;
 
 				maxPt2 += minPt2;
-				if (hlsl::any(glm::greaterThan(maxPt2,extentSIMD)))
+				if (hlsl::any(hlsl::greater<hlsl::uint32_t3>{}(maxPt2,extentSIMD)))
 					return false;
 			}
 
@@ -907,7 +906,8 @@ class IImage : public virtual core::IReferenceCounted
 				const auto& ext2 = it2->getExtent();
 				hlsl::uint32_t3 minPt2(off2.x,off2.y,off2.z);
 				auto maxPt2 = hlsl::uint32_t3(ext2.width,ext2.height,ext2.depth)+minPt2;
-				if (glm::all(glm::lessThan(minPt,maxPt2)) && glm::all(glm::greaterThan(maxPt,minPt2)))
+				hlsl::less<hlsl::uint32_t3> less;
+				if (hlsl::all(less(minPt,maxPt2)) && hlsl::all(less(minPt2,maxPt)))
 					return false;
 			}
 			#endif

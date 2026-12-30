@@ -8,6 +8,7 @@
 #include "nbl/core/declarations.h"
 
 #include "nbl/asset/filters/CBasicImageFilterCommon.h"
+#include "nbl/builtin/hlsl/functional.hlsl"
 
 namespace nbl
 {
@@ -146,7 +147,8 @@ class CMatchedSizeInOutImageFilterCommon : public CBasicImageFilterCommon
 			const hlsl::uint32_t3 inOffset(state->inOffset.x, state->inOffset.y, state->inOffset.z);
 			const hlsl::uint32_t3 outOffset(state->outOffset.x, state->outOffset.y, state->outOffset.z);
 
-			if ((inOffset % blockDims) != hlsl::uint32_t3(0u) || (outOffset % blockDims) != hlsl::uint32_t3(0u))
+			hlsl::not_equal_to<hlsl::uint32_t3> notEqual;
+			if (hlsl::all(notEqual(inOffset % blockDims, hlsl::uint32_t3(0u))) && hlsl::all(notEqual(outOffset % blockDims, hlsl::uint32_t3(0u))))
 				return false;
 
 			return true;

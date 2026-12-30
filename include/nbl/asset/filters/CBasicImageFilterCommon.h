@@ -11,6 +11,7 @@
 #include <algorithm>
 
 #include "nbl/asset/filters/IImageFilter.h"
+#include "nbl/builtin/hlsl/functional.hlsl"
 
 namespace nbl
 {
@@ -270,7 +271,7 @@ class CBasicImageFilterCommon
 
 				auto offset = hlsl::max<hlsl::uint32_t4>(targetOffset,resultOffset);
 				auto limit = hlsl::min<hlsl::uint32_t4>(targetLimit,resultLimit);
-				if (hlsl::any(glm::greaterThanEqual(offset,limit)))
+				if (hlsl::any(hlsl::greater_equal<hlsl::uint32_t4>{}(offset,limit)))
 					return false;
 
 				// compute new offset

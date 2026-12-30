@@ -12,6 +12,7 @@
 
 #include "nbl/asset/filters/CMatchedSizeInOutImageFilterCommon.h"
 #include "CConvertFormatImageFilter.h"
+#include "nbl/builtin/hlsl/functional.hlsl"
 
 namespace nbl
 {
@@ -212,7 +213,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 						if constexpr (ExclusiveMode)
 						{
 							auto movedLocalOutPos = localOutPos + movingExclusiveVector;
-							const auto isSatMemorySafe = glm::lessThan(movedLocalOutPos, hlsl::uint32_t4(state->extent.width, state->extent.height, state->extent.depth, movedLocalOutPos.w + 1)); // force true on .w
+							const auto isSatMemorySafe = hlsl::less<hlsl::uint32_t4>{}(movedLocalOutPos, hlsl::uint32_t4(state->extent.width, state->extent.height, state->extent.depth, movedLocalOutPos.w + 1)); // force true on .w
 
 							if (hlsl::all(isSatMemorySafe))
 							{
@@ -260,7 +261,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 										memset(reinterpret_cast<uint8_t*>(scratchMemory) + offset, 0, scratchTexelByteSize);
 									};
 
-									const auto doesItMoveOnYZorXZorXY = glm::lessThan(localCoord,hlsl::uint32_t3(movingOnYZorXZorXYCheckingVector));
+									const auto doesItMoveOnYZorXZorXY = hlsl::less<hlsl::uint32_t3>{}(localCoord,hlsl::uint32_t3(movingOnYZorXZorXYCheckingVector));
 									if (hlsl::any(doesItMoveOnYZorXZorXY))
 										resetSATMemory(localCoord);
 								}

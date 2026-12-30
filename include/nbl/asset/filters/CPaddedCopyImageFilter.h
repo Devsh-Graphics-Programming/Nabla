@@ -14,6 +14,7 @@
 #include "nbl/asset/format/encodePixels.h"
 #include "nbl/builtin/hlsl/cpp_compat/vector.hlsl"
 #include "nbl/builtin/hlsl/cpp_compat/intrinsics.hlsl"
+#include "nbl/builtin/hlsl/functional.hlsl"
 
 namespace nbl
 {
@@ -50,9 +51,10 @@ class CPaddedCopyImageFilter : public CImageFilter<CPaddedCopyImageFilter>, publ
 			hlsl::uint32_t4 reloffset(state->relativeOffset.x, state->relativeOffset.y, state->relativeOffset.z, 0);
 			hlsl::uint32_t4 outImgExtent(outParams.extent.width, outParams.extent.height, outParams.extent.depth, outParams.arrayLayers);
 
-			if (nbl::hlsl::any(glm::greaterThan(reloffset+state->extentLayerCount,paddedExtent)))
+			hlsl::greater<hlsl::uint32_t4> greater;
+			if (hlsl::any(greater(reloffset+state->extentLayerCount,paddedExtent)))
 				return false;
-			if (nbl::hlsl::any(glm::greaterThan(state->outOffsetBaseLayer+paddedExtent,outImgExtent)))
+			if (hlsl::any(greater(state->outOffsetBaseLayer+paddedExtent,outImgExtent)))
 				return false;
 
 
@@ -178,7 +180,8 @@ class CPaddedCopyImageFilter : public CImageFilter<CPaddedCopyImageFilter>, publ
 				auto wrapped = wrapCoords(state, readBlockPos-state->outOffsetBaseLayer-hlsl::uint32_t4(reloffset,0), state->extentLayerCount);
 				//wrapped coords exceeding image on any axis implies usage of border color for this border-texel
 				//this also covers check for -1 (-1 is max unsigned val)
-				auto cmp = glm::greaterThanEqual(wrapped,state->extentLayerCount);
+				hlsl::greater_equal<hlsl::uint32_t4> greaterEqual;
+				auto cmp = greaterEqual(wrapped,state->extentLayerCount);
 				cmp.w = false;
 				if (hlsl::any(cmp))
 				{
@@ -193,7 +196,7 @@ class CPaddedCopyImageFilter : public CImageFilter<CPaddedCopyImageFilter>, publ
 					hlsl::uint32_t4 _max(outreg.imageExtent.width, outreg.imageExtent.height, outreg.imageExtent.depth, outreg.imageSubresource.layerCount);
 					_max += _min;
 
-					if (hlsl::all(glm::greaterThanEqual(wrapped,_min)) && hlsl::all(glm::lessThan(wrapped,_max)))
+					if (hlsl::all(greaterEqual(wrapped,_min)) && hlsl::all(hlsl::less<hlsl::uint32_t4>{}(wrapped,_max)))
 					{
 						const auto strides = outreg.getByteStrides(blockInfo);//TODO precompute strides
 						const uint64_t srcOffset = outreg.getByteOffset(wrapped-_min, strides);
