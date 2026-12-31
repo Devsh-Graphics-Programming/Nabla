@@ -56,9 +56,13 @@ class EnvmapImportanceSampling
 			float x,y,z;
 		};
 		#define vec4 hlsl::float32_t4
+		#define mat4 hlsl::float32_t4x4
+		#define mat4x3 hlsl::float32_t3x4
 		#include "nbl/builtin/glsl/ext/EnvmapImportanceSampling/structs.glsl"
 		#undef uint
 		#undef vec4
+		#undef mat4
+		#undef mat4x3
 		inline uint32_t calcMeasurementBufferSize() const
 		{
 			return sizeof(nbl_glsl_ext_EnvmapSampling_LumaMeasurement_t)*m_lumaWorkgroups[0]*m_lumaWorkgroups[1];
