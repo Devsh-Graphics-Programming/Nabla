@@ -6,6 +6,7 @@
 #include "nbl/system/IFile.h"
 
 #include "CSTLMeshWriter.h"
+#include "nbl/asset/format/encodePixels.h"
 
 using namespace nbl;
 using namespace nbl::asset;
@@ -62,12 +63,6 @@ bool CSTLMeshWriter::writeAsset(system::IFile* _file, const SAssetWriteParams& _
 
 namespace
 {
-//! Creates a 16 bit A1R5G5B5 color with the alpha bit set
-inline uint16_t packRGB16(uint32_t r, uint32_t g, uint32_t b)
-{
-	return static_cast<uint16_t>(0x8000u | (r & 0xF8u) << 7 | (g & 0xF8u) << 2 | (b & 0xF8u) >> 3);
-}
-
 template <class I>
 inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& noIndices, system::IFile* file, uint32_t _colorVaid, IAssetWriter::SAssetWriteContext* context, size_t* fileOffset)
 {
@@ -103,7 +98,9 @@ inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& no
                     buffer->getAttribute(d, _colorVaid, idx[i]);
                     res[0] += d[0]; res[1] += d[1]; res[2] += d[2];
                 }
-                color = packRGB16(res[0]/3, res[1]/3, res[2]/3);
+                // the integer encode takes 5 bit channels in BGRA order
+                const uint64_t bgra[4] = { (res[2]/3)>>3, (res[1]/3)>>3, (res[0]/3)>>3, 1u };
+                asset::encodePixels<asset::EF_A1R5G5B5_UNORM_PACK16,uint64_t>(&color, bgra);
             }
             else
             {
@@ -115,7 +112,8 @@ inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& no
                     res += d;
                 }
                 res /= 3.f;
-                color = packRGB16(res.x, res.y, res.z);
+                const double rgba[4] = { res.x, res.y, res.z, 1.0 };
+                asset::encodePixels<asset::EF_A1R5G5B5_UNORM_PACK16,double>(&color, rgba);
             }
         }
 
