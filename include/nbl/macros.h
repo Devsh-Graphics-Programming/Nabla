@@ -105,7 +105,7 @@
     #define NBL_ASSUME_ALIGNED_NDEBUG(arg, align)
 #endif
 #define NBL_ASSUME_ALIGNED(arg,align)	NBL_ASSUME_ALIGNED_NDEBUG(arg,align); \
-										assert(core::isPoT(align)); \
+										assert(hlsl::isPoT(align)); \
 										assert((reinterpret_cast<const char*>(arg) - reinterpret_cast<const char*>(0)) % (align) == 0)
 
 // For dumb MSVC which now has to keep a spec bug to avoid breaking existing source code

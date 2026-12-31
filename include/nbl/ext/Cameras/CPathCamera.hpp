@@ -101,7 +101,7 @@ public:
     /// @brief Replace only the tracked target position and rebuild the current path pose against it.
     virtual bool trySetSphericalTarget(const hlsl::float64_t3& targetPosition) override
     {
-        if (m_orbit.target == targetPosition)
+        if (hlsl::all(m_orbit.target == targetPosition))
             return true;
 
         const auto previousTarget = m_orbit.target;

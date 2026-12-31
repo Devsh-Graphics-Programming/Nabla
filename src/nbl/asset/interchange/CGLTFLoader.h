@@ -310,7 +310,7 @@ class CGLTFLoader final : public IRenderpassIndependentPipelineLoader
 						return *this;
 					}
 
-					core::matrix3x4SIMD matrix;
+					hlsl::float32_t3x4 matrix;
 				} transformation;
 
 				bool validate(bool validateEntireTree = false)
@@ -698,9 +698,9 @@ class CGLTFLoader final : public IRenderpassIndependentPipelineLoader
 
 				enum E_ALPHA_MODE : uint32_t
 				{
-					EAM_OPAQUE = core::createBitmask({ 0 }),
-					EAM_MASK = core::createBitmask({ 1 }),
-					EAM_BLEND = core::createBitmask({ 2 })
+					EAM_OPAQUE = hlsl::createBitmask({ 0 }),
+					EAM_MASK = hlsl::createBitmask({ 1 }),
+					EAM_BLEND = hlsl::createBitmask({ 2 })
 				};
 
 				std::optional<std::string> name;

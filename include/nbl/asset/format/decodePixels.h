@@ -10,7 +10,8 @@
 
 #include "nbl/core/declarations.h"
 #include "nbl/asset/format/EFormat.h"
-#include "nbl/core/math/colorutil.h"
+#include "nbl/builtin/hlsl/colorspace/EOTF.hlsl"
+#include "nbl/builtin/hlsl/colorspace/OETF.hlsl"
 
 namespace nbl
 {
@@ -960,42 +961,42 @@ namespace asset
     inline void decodePixels<asset::EF_R8_SRGB, double>(const void* _pix[4], double* _output, uint32_t _blockX, uint32_t _blockY)
     {
         const uint8_t& pix = reinterpret_cast<const uint8_t*>(_pix[0])[0];
-        _output[0] = core::srgb2lin(((pix >> 0) & 0xffULL) / 255.);
+        _output[0] = hlsl::colorspace::eotf::sRGB(((pix >> 0) & 0xffULL) / 255.);
     }
 
     template<>
     inline void decodePixels<asset::EF_R8G8_SRGB, double>(const void* _pix[4], double* _output, uint32_t _blockX, uint32_t _blockY)
     {
         const uint16_t& pix = reinterpret_cast<const uint16_t*>(_pix[0])[0];
-        _output[0] = core::srgb2lin(((pix >> 0) & 0xffULL) / 255.);
-        _output[1] = core::srgb2lin(((pix >> 8) & 0xffULL) / 255.);
+        _output[0] = hlsl::colorspace::eotf::sRGB(((pix >> 0) & 0xffULL) / 255.);
+        _output[1] = hlsl::colorspace::eotf::sRGB(((pix >> 8) & 0xffULL) / 255.);
     }
 
     template<>
     inline void decodePixels<asset::EF_R8G8B8_SRGB, double>(const void* _pix[4], double* _output, uint32_t _blockX, uint32_t _blockY)
     {
         const uint32_t& pix = reinterpret_cast<const uint32_t*>(_pix[0])[0];
-        _output[0] = core::srgb2lin(((pix >> 0) & 0xffULL) / 255.);
-        _output[1] = core::srgb2lin(((pix >> 8) & 0xffULL) / 255.);
-        _output[2] = core::srgb2lin(((pix >> 16) & 0xffULL) / 255.);
+        _output[0] = hlsl::colorspace::eotf::sRGB(((pix >> 0) & 0xffULL) / 255.);
+        _output[1] = hlsl::colorspace::eotf::sRGB(((pix >> 8) & 0xffULL) / 255.);
+        _output[2] = hlsl::colorspace::eotf::sRGB(((pix >> 16) & 0xffULL) / 255.);
     }
 
     template<>
     inline void decodePixels<asset::EF_B8G8R8_SRGB, double>(const void* _pix[4], double* _output, uint32_t _blockX, uint32_t _blockY)
     {
         const uint32_t& pix = reinterpret_cast<const uint32_t*>(_pix[0])[0];
-        _output[2] = core::srgb2lin(((pix >> 0) & 0xffULL) / 255.);
-        _output[1] = core::srgb2lin(((pix >> 8) & 0xffULL) / 255.);
-        _output[0] = core::srgb2lin(((pix >> 16) & 0xffULL) / 255.);
+        _output[2] = hlsl::colorspace::eotf::sRGB(((pix >> 0) & 0xffULL) / 255.);
+        _output[1] = hlsl::colorspace::eotf::sRGB(((pix >> 8) & 0xffULL) / 255.);
+        _output[0] = hlsl::colorspace::eotf::sRGB(((pix >> 16) & 0xffULL) / 255.);
     }
 
     template<>
     inline void decodePixels<asset::EF_R8G8B8A8_SRGB, double>(const void* _pix[4], double* _output, uint32_t _blockX, uint32_t _blockY)
     {
         const uint32_t& pix = reinterpret_cast<const uint32_t*>(_pix[0])[0];
-        _output[0] = core::srgb2lin(((pix >> 0) & 0xffULL) / 255.);
-        _output[1] = core::srgb2lin(((pix >> 8) & 0xffULL) / 255.);
-        _output[2] = core::srgb2lin(((pix >> 16) & 0xffULL) / 255.);
+        _output[0] = hlsl::colorspace::eotf::sRGB(((pix >> 0) & 0xffULL) / 255.);
+        _output[1] = hlsl::colorspace::eotf::sRGB(((pix >> 8) & 0xffULL) / 255.);
+        _output[2] = hlsl::colorspace::eotf::sRGB(((pix >> 16) & 0xffULL) / 255.);
         _output[3] = ((pix >> 24) & 0xffULL) / 255.;
     }
 
@@ -1003,9 +1004,9 @@ namespace asset
     inline void decodePixels<asset::EF_B8G8R8A8_SRGB, double>(const void* _pix[4], double* _output, uint32_t _blockX, uint32_t _blockY)
     {
         const uint32_t& pix = reinterpret_cast<const uint32_t*>(_pix[0])[0];
-        _output[2] = core::srgb2lin(((pix >> 0) & 0xffULL) / 255.);
-        _output[1] = core::srgb2lin(((pix >> 8) & 0xffULL) / 255.);
-        _output[0] = core::srgb2lin(((pix >> 16) & 0xffULL) / 255.);
+        _output[2] = hlsl::colorspace::eotf::sRGB(((pix >> 0) & 0xffULL) / 255.);
+        _output[1] = hlsl::colorspace::eotf::sRGB(((pix >> 8) & 0xffULL) / 255.);
+        _output[0] = hlsl::colorspace::eotf::sRGB(((pix >> 16) & 0xffULL) / 255.);
         _output[3] = ((pix >> 24) & 0xffULL) / 255.;
     }
 
@@ -1023,7 +1024,7 @@ namespace asset
         inline void decode_r11g11b10f(const void* _pix, T* _output)
         {
             using fptr = float(*)(uint32_t);
-            fptr f[3]{ &core::unpack11bitFloat, &core::unpack11bitFloat, &core::unpack10bitFloat };
+            fptr f[3]{ &hlsl::unpack11bitFloat, &hlsl::unpack11bitFloat, &hlsl::unpack10bitFloat };
 
             const uint32_t& pix = reinterpret_cast<const uint32_t*>(_pix)[0];
             for (uint32_t i = 0u; i < 3u; ++i)
@@ -1272,7 +1273,6 @@ namespace asset
             }
         }
 
-        // TODO: just template the core::srgb2lin and core::lin2srgb functions to work on vectors or something
         template<typename T>
         inline void SRGB2lin(T _srgb[3]);
 		
@@ -1282,23 +1282,19 @@ namespace asset
         template<>
         inline void SRGB2lin<double>(double _srgb[3])
         {
-            for (uint32_t i = 0u; i < 3u; ++i)
-            {
-                double& s = _srgb[i];
-                if (s <= 0.04045) s /= 12.92;
-                else s = std::pow((s + 0.055) / 1.055, 2.4);
-            }
+            const auto res = hlsl::colorspace::eotf::sRGB(hlsl::float64_t3(_srgb[0], _srgb[1], _srgb[2]));
+            _srgb[0] = res.x;
+            _srgb[1] = res.y;
+            _srgb[2] = res.z;
         }
 		
         template<>
         inline void lin2SRGB<double>(double _lin[3])
         {
-            for (uint32_t i = 0u; i < 3u; ++i)
-            {
-                double& s = _lin[i];
-                if (s <= 0.0031308) s *= 12.92;
-                else s = 1.055 * std::pow(s, 1./2.4) - 0.055;
-            }
+            const auto res = hlsl::colorspace::oetf::sRGB(hlsl::float64_t3(_lin[0], _lin[1], _lin[2]));
+            _lin[0] = res.x;
+            _lin[1] = res.y;
+            _lin[2] = res.z;
         }
 
         template<typename T>// T is int64_t or uint64_t

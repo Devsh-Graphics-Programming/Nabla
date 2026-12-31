@@ -46,10 +46,12 @@
 #include "nbl/core/hash/xxHash256.h"
 #include "nbl/core/hash/blake.h"
 // math
-#include "nbl/core/math/intutil.h"
-#include "nbl/core/math/colorutil.h"
-#include "nbl/core/math/rational.h"
-#include "nbl/core/math/plane3dSIMD.h"
+#include "nbl/builtin/hlsl/math/intutil.hlsl"
+#include "nbl/builtin/hlsl/math/floatutil.hlsl"
+#include "nbl/builtin/hlsl/math/rational.hlsl"
+#include "nbl/builtin/hlsl/tgmath.hlsl"
+#include "nbl/builtin/hlsl/colorspace/EOTF.hlsl"
+#include "nbl/builtin/hlsl/colorspace/OETF.hlsl"
 // memory
 #include "nbl/core/memory/memory.h"
 #include "nbl/core/memory/new_delete.h"

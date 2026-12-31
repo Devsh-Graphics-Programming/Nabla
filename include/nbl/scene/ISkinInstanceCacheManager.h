@@ -467,8 +467,8 @@ class ISkinInstanceCacheManager : public virtual core::IReferenceCounted
 		struct DebugPushConstants
 		{
 			hlsl::float32_t4x4 viewProjectionMatrix;
-			core::vector4df_SIMD lineColor;
-			core::vector3df aabbColor;
+			hlsl::float32_t4 lineColor = hlsl::float32_t4(0.f);
+			hlsl::float32_t3 aabbColor = hlsl::float32_t3(0.f);
 			uint32_t skinCount;
 		};
 		inline void debugDraw(

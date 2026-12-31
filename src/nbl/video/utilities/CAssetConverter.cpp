@@ -2456,7 +2456,7 @@ class MetaDeviceMemoryAllocator final
 							const auto* memBacked = getAsBase(binItems[i]);
 							const auto& memReqs = memBacked->getMemoryReqs();
 							// round up the offset to get the correct alignment
-							offsetsTmp[i] = core::roundUp(offsetsTmp[i],0x1ull<<memReqs.alignmentLog2);
+							offsetsTmp[i] = hlsl::roundUp(offsetsTmp[i],0x1ull<<memReqs.alignmentLog2);
 							// record next offset
 							if (i<binItemCount-1)
 								offsetsTmp[++i] = offsetsTmp[i]+memReqs.size;
@@ -3216,7 +3216,7 @@ auto CAssetConverter::reserve(const SInputs& inputs) -> SReserveResult
 					{
 						IGPUBuffer::SCreationParams params = {};
 						constexpr size_t MinASBufferAlignment = 256u;
-						params.size = core::roundUp(sizes.accelerationStructureSize,MinASBufferAlignment);
+						params.size = hlsl::roundUp(sizes.accelerationStructureSize,MinASBufferAlignment);
 						params.usage = IGPUBuffer::E_USAGE_FLAGS::EUF_ACCELERATION_STRUCTURE_STORAGE_BIT|IGPUBuffer::E_USAGE_FLAGS::EUF_SHADER_DEVICE_ADDRESS_BIT;
 						// concurrent ownership if any
 						const auto queueFamilies = inputs.getSharedOwnershipQueueFamilies(uniqueCopyGroupID,as,patch);
@@ -4043,7 +4043,7 @@ auto CAssetConverter::reserve(const SInputs& inputs) -> SReserveResult
 			{
 				const auto buildSize = req.second.buildSize;
 				// sizes for building 1-by-1 vs parallel, note that BLAS and TLAS can't be built concurrently
-				retval.m_minASBuildScratchSize[i] = core::max(retval.m_minASBuildScratchSize[i],buildSize);
+				retval.m_minASBuildScratchSize[i] = hlsl::max(retval.m_minASBuildScratchSize[i],buildSize);
 				scratchSizeFullParallelBuild[i] = core::alignUp(scratchSizeFullParallelBuild[i],minScratchAlignment)+buildSize;
 				// note that in order to compact an AS you need to allocate a buffer range whose size is known only after the build
 				if (req.second.compact)
@@ -4054,8 +4054,8 @@ auto CAssetConverter::reserve(const SInputs& inputs) -> SReserveResult
 				}
 			}
 			// TLAS and BLAS can't build concurrently
-			retval.m_maxASBuildScratchSize[0] = core::max(scratchSizeFullParallelBuild[0],retval.m_maxASBuildScratchSize[0]);
-			retval.m_maxASBuildScratchSize[1] = core::max(scratchSizeFullParallelBuild[1],retval.m_maxASBuildScratchSize[1]);
+			retval.m_maxASBuildScratchSize[0] = hlsl::max(scratchSizeFullParallelBuild[0],retval.m_maxASBuildScratchSize[0]);
+			retval.m_maxASBuildScratchSize[1] = hlsl::max(scratchSizeFullParallelBuild[1],retval.m_maxASBuildScratchSize[1]);
 		};
 		computeAccelerationStructureScratchSizes.template operator()<ICPUBottomLevelAccelerationStructure>();
 		computeAccelerationStructureScratchSizes.template operator()<ICPUTopLevelAccelerationStructure>();
@@ -5656,7 +5656,7 @@ ISemaphore::future_t<IQueue::RESULT> CAssetConverter::convert_impl(SReserveResul
 								// This is a Spec limit/rpomise we don't even expose it
 								constexpr size_t MinASBufferAlignment = 256u;
 								using usage_f = IGPUBuffer::E_USAGE_FLAGS;
-								IGPUBuffer::SCreationParams creationParams = { {.size=core::roundUp(sizes[i],MinASBufferAlignment),.usage=usage_f::EUF_ACCELERATION_STRUCTURE_STORAGE_BIT|usage_f::EUF_SHADER_DEVICE_ADDRESS_BIT},{}};
+								IGPUBuffer::SCreationParams creationParams = { {.size=hlsl::roundUp(sizes[i],MinASBufferAlignment),.usage=usage_f::EUF_ACCELERATION_STRUCTURE_STORAGE_BIT|usage_f::EUF_SHADER_DEVICE_ADDRESS_BIT},{}};
 								// same sharing setup as the previous AS buffer
 								creationParams.queueFamilyIndexCount = oldBuffer->getCachedCreationParams().queueFamilyIndexCount;
 								creationParams.queueFamilyIndices = oldBuffer->getCachedCreationParams().queueFamilyIndices;
@@ -6084,7 +6084,7 @@ ISemaphore::future_t<IQueue::RESULT> CAssetConverter::convert_impl(SReserveResul
 					return;
 				}
 				// there's no true best way to pick the worker with least work
-				for (uint16_t i=0; i<min<uint16_t>(op->getMaxConcurrency()-1,workerCount); i++)
+				for (uint16_t i=0; i<hlsl::min<uint16_t>(op->getMaxConcurrency()-1,workerCount); i++)
 					workers[(nextWorkerPush++)%workerCount].push(smart_refctd_ptr<IDeferredOperation>(op));
 				buildsInProgress.push_back(std::move(build));
 			}

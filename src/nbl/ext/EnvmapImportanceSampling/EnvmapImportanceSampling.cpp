@@ -301,7 +301,7 @@ bool EnvmapImportanceSampling::computeWarpMap(const float envMapRegularizationFa
 		}
 
 		// reduce
-		core::vectorSIMDf avgDir;
+		hlsl::float32_t4 avgDir = hlsl::float32_t4(0.f);
 		{
 			const auto reduction = std::reduce(
 				data,data+size/sizeof(nbl_glsl_ext_EnvmapSampling_LumaMeasurement_t),
@@ -324,13 +324,13 @@ bool EnvmapImportanceSampling::computeWarpMap(const float envMapRegularizationFa
 		avgDir /= avgDir.wwww();
 		avgDir.w = 0.f;
 		// should it be length or length squared?
-		const float directionality = core::length(avgDir)[0];
+		const float directionality = hlsl::length(avgDir);
 		std::cout << "Final Luminance Directionality = " << directionality << std::endl;
 		// the only reason why we'd get a NaN would be because there's literally 0 luminance in the image
-		return core::isnan(directionality) ? 0.f:directionality;
+		return hlsl::isnan(directionality) ? 0.f:directionality;
 	}();
 
-	const float regularizationFactor = core::min(envMapRegularizationFactor*directionalityMetric,envMapRegularizationFactor);
+	const float regularizationFactor = hlsl::min(envMapRegularizationFactor*directionalityMetric,envMapRegularizationFactor);
 	std::cout << "New Regularization Factor based on Directionality = " << regularizationFactor << std::endl;
 
 	constexpr float regularizationThreshold = 0.00001f;
@@ -379,7 +379,7 @@ bool EnvmapImportanceSampling::computeWarpMap(const float envMapRegularizationFa
 			if (unallocatedSize)
 			{
 				os::Printer::log("Could not download the last luma mip map level from the GPU!", ELL_ERROR);
-				return core::nan<float>();
+				return hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
 			}
 		}
 
@@ -396,7 +396,7 @@ bool EnvmapImportanceSampling::computeWarpMap(const float envMapRegularizationFa
 			{
 				os::Printer::log("Could not download the last luma mip map level from the GPU! Fence not Signalled!", ELL_ERROR);
 				downloadStagingArea->multi_free(1u,&address,&size,nullptr);
-				return core::nan<float>();
+				return hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
 			}
 			// then invalidate the CPU cache of the mapping
 			if (downloadStagingArea->needsManualFlushOrInvalidate())
@@ -407,7 +407,7 @@ bool EnvmapImportanceSampling::computeWarpMap(const float envMapRegularizationFa
 		{
 			const float* r32fData = reinterpret_cast<float*>(reinterpret_cast<uint8_t*>(downloadStagingArea->getBufferPointer())+address);
 			const auto avgVal = std::reduce(r32fData,r32fData+lastMipTexelCount)/float(lastMipTexelCount);
-			pdfNormalizationFactor = 1.0/(2.0*core::PI<double>()*core::PI<double>()*avgVal);
+			pdfNormalizationFactor = 1.0/(2.0*hlsl::numbers::pi<double>*hlsl::numbers::pi<double>*avgVal);
 		}
 		downloadStagingArea->multi_free(1u,&address,&size,nullptr);
 	}

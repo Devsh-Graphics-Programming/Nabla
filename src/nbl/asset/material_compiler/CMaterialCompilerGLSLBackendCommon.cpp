@@ -165,7 +165,7 @@ class ITraversalGenerator
 				if (!node->reflectance.isConstant())
 					_dst.diffuse.reflectance.setTexture(packTexture(node->reflectance.texture), node->reflectance.texture.scale);
 				else
-					_dst.diffuse.reflectance.setConst(node->reflectance.constant.pointer);
+					_dst.diffuse.reflectance.setConst(&node->reflectance.constant.x);
 			}
 			break;
 			case instr_stream::OP_DIELECTRIC: [[fallthrough]];
@@ -181,7 +181,7 @@ class ITraversalGenerator
 					_dst.dielectric.alpha_v.setTexture(packTexture(node->alpha_v.texture), node->alpha_v.texture.scale);
 				else
 					_dst.dielectric.alpha_v.setConst(node->alpha_v.constant);
-				_dst.dielectric.eta = core::rgb32f_to_rgb19e7(node->eta.pointer);
+				_dst.dielectric.eta = core::rgb32f_to_rgb19e7(&node->eta.x);
 			}
 			break;
 			case instr_stream::OP_CONDUCTOR:
@@ -196,8 +196,8 @@ class ITraversalGenerator
 					_dst.conductor.alpha_v.setTexture(packTexture(node->alpha_v.texture), node->alpha_v.texture.scale);
 				else
 					_dst.conductor.alpha_v.setConst(node->alpha_v.constant);
-				_dst.conductor.eta[0] = core::rgb32f_to_rgb19e7(node->eta.pointer);
-				_dst.conductor.eta[1] = core::rgb32f_to_rgb19e7(node->etaK.pointer);
+				_dst.conductor.eta[0] = core::rgb32f_to_rgb19e7(&node->eta.x);
+				_dst.conductor.eta[1] = core::rgb32f_to_rgb19e7(&node->etaK.x);
 			}
 			break;
 			case instr_stream::OP_COATING:
@@ -217,9 +217,9 @@ class ITraversalGenerator
 				if (!coat->thicknessSigmaA.isConstant())
 					_dst.coating.sigmaA.setTexture(packTexture(coat->thicknessSigmaA.texture), coat->thicknessSigmaA.texture.scale);
 				else
-					_dst.coating.sigmaA.setConst(coat->thicknessSigmaA.constant.pointer);
+					_dst.coating.sigmaA.setConst(&coat->thicknessSigmaA.constant.x);
 
-				_dst.coating.eta = core::rgb32f_to_rgb19e7(coat->eta.pointer);
+				_dst.coating.eta = core::rgb32f_to_rgb19e7(&coat->eta.x);
 				//_dst.coating.thickness = coat->thickness;
 			}
 			break;
@@ -232,7 +232,7 @@ class ITraversalGenerator
 				if (!blend->weight.isConstant())
 					_dst.blend.weight.setTexture(packTexture(blend->weight.texture), blend->weight.texture.scale);
 				else
-					_dst.blend.weight.setConst(blend->weight.constant.pointer);
+					_dst.blend.weight.setConst(&blend->weight.constant.x);
 			}
 			break;
 			case instr_stream::OP_DIFFTRANS:
@@ -246,7 +246,7 @@ class ITraversalGenerator
 				if (!difftrans->transmittance.isConstant())
 					_dst.difftrans.transmittance.setTexture(packTexture(difftrans->transmittance.texture), difftrans->transmittance.texture.scale);
 				else
-					_dst.difftrans.transmittance.setConst(difftrans->transmittance.constant.pointer);
+					_dst.difftrans.transmittance.setConst(&difftrans->transmittance.constant.x);
 			}
 			break;
 			case instr_stream::OP_BUMPMAP:
@@ -256,7 +256,7 @@ class ITraversalGenerator
 				assert(bm->type == IR::CGeomModifierNode::ET_DERIVATIVE);
 
 				_dst.bumpmap.derivmap.vtid = bm ? packTexture(bm->texture) : instr_stream::VTID::invalid();
-				core::uintBitsToFloat(_dst.bumpmap.derivmap.scale) = bm ? bm->texture.scale : 0.f;
+				_dst.bumpmap.derivmap.scale = hlsl::bit_cast<uint32_t>(bm ? bm->texture.scale : 0.f);
 			}
 			break;
 			}
@@ -419,13 +419,13 @@ inline uint32_t getNumberOfSrcRegsForOpcode(instr_stream::E_OPCODE _op)
 	return 0u;
 }
 
-inline core::vector3du32_SIMD getRegisters(const instr_t& i)
+inline hlsl::uint32_t3 getRegisters(const instr_t& i)
 {
-	return core::vector3du32_SIMD(
+	return hlsl::uint32_t3(
 		(i>>instr_stream::remainder_and_pdf::INSTR_REG_DST_SHIFT),
 		(i>>instr_stream::remainder_and_pdf::INSTR_REG_SRC1_SHIFT),
 		(i>>instr_stream::remainder_and_pdf::INSTR_REG_SRC2_SHIFT)
-	) & core::vector3du32_SIMD(instr_stream::remainder_and_pdf::INSTR_REG_MASK);
+	) & hlsl::uint32_t3(instr_stream::remainder_and_pdf::INSTR_REG_MASK);
 }
 
 class CTraversalManipulator
@@ -1177,7 +1177,7 @@ std::string CMaterialCompilerGLSLBackendCommon::genPreprocDefinitions(const resu
 
 emitter_t CMaterialCompilerGLSLBackendCommon::lowerEmitter(SContext* _ctx, const IR::CEmitterNode* _node) {
 	emitter_t res;
-	res.emissive = core::rgb32f_to_rgb19e7(_node->intensity.pointer);
+	res.emissive = core::rgb32f_to_rgb19e7(&_node->intensity.x);
 	if (_node->emissionProfile) {
 		auto& profile = _node->emissionProfile;
 		std::tie(res.orientation[0], res.orientation[1], res.orientation[2]) = std::tuple<float,float,float>({ profile.up[0], profile.up[1], profile.up[2] });
@@ -1405,7 +1405,7 @@ auto CMaterialCompilerGLSLBackendCommon::compile(SContext* _ctx, IR* _ir, E_GENE
 
 	for (auto& p : res.paramConstants)
 	{
-		const core::vector3df_SIMD nan = core::vector3df_SIMD(core::nan<float>());
+		const hlsl::float32_t3 nan = hlsl::float32_t3(hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN));
 		p = std::make_pair(true, nan);
 	}
 
@@ -1435,7 +1435,7 @@ auto CMaterialCompilerGLSLBackendCommon::compile(SContext* _ctx, IR* _ir, E_GENE
 					const auto& data = res.bsdfData[ix];
 					const auto& param = data.common.param[i];
 					const auto constant = param.getConst();
-					if (!core::isnan(res.paramConstants[i].second.x))
+					if (!hlsl::isnan(res.paramConstants[i].second.x))
 						res.paramConstants[i].first = res.paramConstants[i].first && (res.paramConstants[i].second == constant).all();
 					res.paramConstants[i].second = constant;
 				}
@@ -1523,7 +1523,7 @@ void material_compiler::CMaterialCompilerGLSLBackendCommon::debugPrint(std::ostr
 		uint32_t scale = instr.tex_data.scale;
 		_out << "reg = " << reg << "\n";
 		_out << "reg_count = " << reg_cnt << "\n";
-		_out << "scale = " << core::uintBitsToFloat(scale) << "\n";
+		_out << "scale = " << hlsl::bit_cast<float>(scale) << "\n";
 		_out << "pgtab coords = [ " << vtid.pgTab_x << ", " << vtid.pgTab_y << ", " << vtid.pgTab_layer << " ]\n";
 		_out << "orig extent = { " << vtid.origsize_x << ", " << vtid.origsize_y << " }\n";
 	}

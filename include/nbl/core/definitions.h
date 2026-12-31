@@ -11,8 +11,4 @@
 #include "nbl/core/hash/xxHash256.h"
 #include "nbl/core/hash/blake.h"
 
-// math [deprecated]
-#include "nbl/core/math/floatutil.tcc"
-#include "nbl/core/math/glslFunctions.tcc"
-
 #endif

@@ -266,7 +266,7 @@ SAssetBundle CMitsubaLoader::loadAsset(system::IFile* _file, const IAssetLoader:
 			const auto index = instances.size();
 			instances.resize(index+1,true);
 			instances.getMorphTargets()[index] = core::smart_refctd_ptr<ICPUMorphTargets>(const_cast<ICPUMorphTargets*>(targets.get()));
-			if (shape->transform.matrix[3]!=float32_t4(0,0,0,1))
+			if (hlsl::any(shape->transform.matrix[3]!=float32_t4(0,0,0,1)))
 				_params.logger.log("Shape with id %s has Non-Affine transformation matrix, last row is not 0,0,0,1!",LoggerError,shape->id.c_str());
 			instances.getInitialTransforms()[index] = shape->getTransform();
 			//

@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 #include <type_traits>
+#include "nbl/builtin/hlsl/bit.hlsl"
 
 #if defined(_NBL_WINDOWS_API_) && defined(_MSC_VER) && (_MSC_VER > 1298)
 #include <stdlib.h>
@@ -64,9 +65,9 @@ namespace nbl::core
 
 		static inline float byteswap(const float number)
 		{
-			uint32_t value = core::IR(number);
+			uint32_t value = hlsl::bit_cast<uint32_t>(number);
 			value = bswap_32(value);
-			return core::FR(value);
+			return hlsl::bit_cast<float>(value);
 		}
 	};
 } // end namespace nbl::core

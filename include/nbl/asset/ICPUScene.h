@@ -6,6 +6,7 @@
 
 
 #include "nbl/core/declarations.h"
+#include "nbl/builtin/hlsl/math/linalg/transform.hlsl"
 
 #include "nbl/asset/IScene.h"
 #include "nbl/asset/ICPUMorphTargets.h"

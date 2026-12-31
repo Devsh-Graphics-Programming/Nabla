@@ -128,7 +128,7 @@ public:
 		const convolution_kernels_t&	kernels,
 		const double					normalizeWeightsTo = 1.0)
 	{
-		const bool shouldNormalize = !core::isnan(normalizeWeightsTo);
+		const bool shouldNormalize = !hlsl::isnan(normalizeWeightsTo);
 
 		const hlsl::uint32_t3 phaseCount = getPhaseCount(inExtent, outExtent, inImageType);
 
@@ -191,7 +191,7 @@ public:
 					double normalizationFactor[ChannelCount] = { };
 					for (uint32_t ch = 0; ch < ChannelCount; ++ch)
 					{
-						if (core::abs(accum[ch]) >= Threshold)
+						if (hlsl::abs(accum[ch]) >= Threshold)
 							normalizationFactor[ch] = normalizeWeightsTo / accum[ch];
 						else
 							normalizationFactor[ch] = normalizeWeightsTo / double(_windowSize);
@@ -204,7 +204,7 @@ public:
 							const uint64_t idx = (i * _windowSize + j) * ChannelCount + ch;
 
 							double normalized;
-							if (core::abs(accum[ch]) >= Threshold)
+							if (hlsl::abs(accum[ch]) >= Threshold)
 								normalized = outKernelWeightsPixel_f64[idx] * normalizationFactor[ch];
 							else
 								normalized = normalizationFactor[ch];

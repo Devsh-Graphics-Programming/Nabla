@@ -120,7 +120,7 @@ class CLumaMeter : public core::TotalInterface
 					_NBL_DEBUG_BREAK_IF(true);
 					break;
 			}
-			return core::roundUp(2ull*arrayLayers*sizeof(uint32_t)*retval,16ull);
+			return hlsl::roundUp(2ull*arrayLayers*sizeof(uint32_t)*retval,16ull);
 		}
 
 		// Special Note for Optix: minLuma>=0.00000001 and std::get<E_COLOR_PRIMARIES>(inputColorSpace)==ECP_SRGB
@@ -202,7 +202,7 @@ class CLumaMeter : public core::TotalInterface
 		template<E_METERING_MODE mode>
 		static inline DispatchInfo_t commonBuildParameters(Uniforms_t<mode>& uniforms, const asset::VkExtent3D& imageSize, const float meteringMinUV[2], const float meteringMaxUV[2], float samplingFactor, uint32_t workGroupXdim=DEFAULT_WORK_GROUP_X_DIM)
 		{
-			assert(core::isPoT(workGroupXdim));
+			assert(hlsl::isPoT(workGroupXdim));
 
 			DispatchInfo_t retval;
 			retval.workGroupDims[0] = {workGroupXdim};
@@ -214,7 +214,7 @@ class CLumaMeter : public core::TotalInterface
 				const auto imageDim = float((&imageSize.width)[i]);
 				const float range = meteringMaxUV[i]-meteringMinUV[i];
 
-				retval.workGroupCount[i] = core::ceil(imageDim*range/(float(retval.workGroupDims[i]*samplingFactor)));
+				retval.workGroupCount[i] = hlsl::ceil(imageDim*range/(float(retval.workGroupDims[i]*samplingFactor)));
 
 				uniforms.meteringWindowScale[i] = range/(retval.workGroupCount[i]*retval.workGroupDims[i]);
 				uniforms.meteringWindowOffset[i] = meteringMinUV[i];

@@ -1088,7 +1088,7 @@ bool UI::render(IGPUCommandBuffer* const commandBuffer, ISemaphore::SWaitInfo wa
 	// shared nPoT alignment needs to be divisible by all smaller ones to satisfy an allocation from all
 	constexpr offset_t MaxAlignment = std::reduce(MdiSizes.begin(),MdiSizes.end(),1,[](const offset_t a, const offset_t b)->offset_t{return std::lcm(a,b);});
 	// allocator initialization needs us to round up to PoT
-	const auto MaxPOTAlignment = roundUpToPoT(MaxAlignment);
+	const auto MaxPOTAlignment = hlsl::roundUpToPoT(MaxAlignment);
 	// quick sanity check
 	auto* streaming = m_cachedCreationParams.streamingBuffer.get();
 	if (streaming->getAddressAllocator().max_alignment()<MaxPOTAlignment)
@@ -1178,7 +1178,7 @@ bool UI::render(IGPUCommandBuffer* const commandBuffer, ISemaphore::SWaitInfo wa
 			struct MetaAllocator
 			{
 				public:
-					MetaAllocator() : geoAllocator(nullptr,0,0,core::roundUpToPoT(GeoAlignment),ImaginarySizeUpperBound) {}
+					MetaAllocator() : geoAllocator(nullptr,0,0,hlsl::roundUpToPoT(GeoAlignment),ImaginarySizeUpperBound) {}
 
 					offset_t getElementCount() const {return drawIndirectCount;}
 
@@ -1218,7 +1218,7 @@ bool UI::render(IGPUCommandBuffer* const commandBuffer, ISemaphore::SWaitInfo wa
 					// so now if we were (we are not yet) to make a linear address allocator over a free chunk, how much space would our allocations take and what would be their offsets
 					FinalizeResult finalize() const
 					{
-						suballocator_t imaginaryChunk(nullptr,memBlockOffset,0,roundUpToPoT(MaxAlignment),ImaginarySizeUpperBound);
+						suballocator_t imaginaryChunk(nullptr,memBlockOffset,0,hlsl::roundUpToPoT(MaxAlignment),ImaginarySizeUpperBound);
 						FinalizeResult retval = {};
 						retval.drawIndirectByteOffset = imaginaryChunk.alloc_addr(sizeof(VkDrawIndexedIndirectCommand)*drawIndirectCount,sizeof(VkDrawIndexedIndirectCommand));
 						retval.perDrawByteOffset = imaginaryChunk.alloc_addr(sizeof(PerObjectData)*drawIndirectCount,sizeof(PerObjectData));
@@ -1319,7 +1319,7 @@ bool UI::render(IGPUCommandBuffer* const commandBuffer, ISemaphore::SWaitInfo wa
 					// Allocate a chunk as large as possible, a bit of trivia, `max_size` pessimizes the size assuming you're going to ask for allocation with Allocator's Max Alignment
 					// There's a bit of a delay/inaccuracy with `max_size` so try many sizes before giving up
 					// Also `max_size` doesn't defragment, meaning it cannot be trusted to be accurate, so force at least one try with the size we need
-					metaAlloc.memBlockSize = core::max(streaming->max_size(),SmallestAlloc);
+					metaAlloc.memBlockSize = hlsl::max(streaming->max_size(),SmallestAlloc);
 					while (metaAlloc.memBlockSize>=SmallestAlloc)
 					{
 						// first time don't wait and require block ASAP, second time wait till timeout point

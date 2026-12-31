@@ -14,7 +14,7 @@
 
 
 #include "nbl/core/declarations.h"
-#include "vectorSIMD.h"
+#include "nbl/builtin/hlsl/cpp_compat/vector.hlsl"
 
 #include "nbl/system/declarations.h"
 
@@ -196,7 +196,7 @@ class CDirQuantCacheBase
 					return *this;
 				}
 
-				hlsl::float32_t4 getValue() const
+				hlsl::uint32_t4 getValue() const
 				{
 					return { x, y, z, w };
 				}

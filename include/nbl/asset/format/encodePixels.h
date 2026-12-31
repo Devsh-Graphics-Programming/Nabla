@@ -10,46 +10,27 @@
 
 #include "nbl/core/declarations.h"
 #include "nbl/asset/format/EFormat.h"
+#include "nbl/builtin/hlsl/limits.hlsl"
+#include "nbl/builtin/hlsl/colorspace/OETF.hlsl"
 
 namespace nbl
 {
 namespace asset
 {	
 
-    // TODO: @Crisspl move this to EFormat and give it better names
-	template<typename T>
-	inline constexpr uint64_t getRangeValueOfVariable(bool maxValue = true)
-	{
-		if (std::is_same<T, uint8_t>::value)
-			return 255ull * (maxValue ? 1 : 0);
-		else if (std::is_same<T, uint16_t>::value)
-			return 	65535ull * (maxValue ? 1 : 0);
-		else if (std::is_same<T, uint32_t>::value)
-			return 	4294967295ull * (maxValue ? 1 : 0);
-
-		else if (std::is_same<T, int8_t>::value)
-			return 127ull * (maxValue ? 1 : -1);
-		else if (std::is_same<T, int16_t>::value)
-			return 32767ull * (maxValue ? 1 : -1);
-		else if (std::is_same<T, int32_t>::value)
-			return 2147483647ull * (maxValue ? 1 : -1);
-		else
-			return -1; // handle an error
-	}
-
     // Only some formats use this, so its pointless kind-of
 	template<asset::E_FORMAT format, typename T>
 	inline void clampVariableProperly(T& variableToAssignClampingTo, const double& variableToClamp)
 	{
-		constexpr uint64_t max = getRangeValueOfVariable<T>(true);
-		constexpr uint64_t min = getRangeValueOfVariable<T>(false);
-		constexpr float epsilon = 0.4f;
-		constexpr float epsilonToAddToMin = (min < 0 ? -epsilon : epsilon);
+		using limits = hlsl::numeric_limits<T>;
+		constexpr double max = limits::max;
+		constexpr double min = limits::min;
 
-		if (nbl::asset::isNormalizedFormat(format))                                             
-			variableToAssignClampingTo = static_cast<T>(core::clamp(variableToClamp * static_cast<double>(max), min + epsilonToAddToMin, max + epsilon));
+		if (nbl::asset::isNormalizedFormat(format))
+			// SNORM is symmetric, -1.0 maps to -max and not to numeric_limits::min
+			variableToAssignClampingTo = static_cast<T>(hlsl::clamp(variableToClamp * max, limits::is_signed ? -max : 0.0, max));
 		else
-			variableToAssignClampingTo = static_cast<T>(core::clamp(variableToClamp, min + epsilonToAddToMin, max + epsilon));
+			variableToAssignClampingTo = static_cast<T>(hlsl::clamp(variableToClamp, min, max));
 	}
 
     template<asset::E_FORMAT fmt, typename T>
@@ -2250,17 +2231,17 @@ namespace asset
     {
         uint8_t* pix = reinterpret_cast<uint8_t*>(_pix);
         {
-            double inp = core::lin2srgb(_input[0]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[0]);
             inp *= 255.;
             pix[0] = static_cast<uint8_t>(inp);
         }
         {
-            double inp = core::lin2srgb(_input[1]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[1]);
             inp *= 255.;
             pix[1] = static_cast<uint8_t>(inp);
         }
         {
-            double inp = core::lin2srgb(_input[2]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[2]);
             inp *= 255.;
             pix[2] = static_cast<uint8_t>(inp);
         }
@@ -2271,17 +2252,17 @@ namespace asset
     {
         uint8_t* pix = reinterpret_cast<uint8_t*>(_pix);
         {
-            double inp = core::lin2srgb(_input[2]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[2]);
             inp *= 255.;
             pix[0] = static_cast<uint8_t>(inp);
         }
         {
-            double inp = core::lin2srgb(_input[1]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[1]);
             inp *= 255.;
             pix[1] = static_cast<uint8_t>(inp);
         }
         {
-            double inp = core::lin2srgb(_input[0]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[0]);
             inp *= 255.;
             pix[2] = static_cast<uint8_t>(inp);
         }
@@ -2294,21 +2275,21 @@ namespace asset
         {
             const uint32_t mask = 0xffULL;
             pix &= (~(mask << 0));
-            double inp = core::lin2srgb(_input[0]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[0]);
             inp *= 255.;
             pix |= ((uint64_t(inp) & mask) << 0);
         }
         {
             const uint32_t mask = 0xffULL;
             pix &= (~(mask << 8));
-            double inp = core::lin2srgb(_input[1]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[1]);
             inp *= 255.;
             pix |= ((uint64_t(inp) & mask) << 8);
         }
         {
             const uint32_t mask = 0xffULL;
             pix &= (~(mask << 16));
-            double inp = core::lin2srgb(_input[2]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[2]);
             inp *= 255.;
             pix |= ((uint64_t(inp) & mask) << 16);
         }
@@ -2327,21 +2308,21 @@ namespace asset
         {
             const uint32_t mask = 0xffULL;
             pix &= (~(mask << 0));
-            double inp = core::lin2srgb(_input[2]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[2]);
             inp *= 255.;
             pix |= ((uint64_t(inp) & mask) << 0);
         }
         {
             const uint32_t mask = 0xffULL;
             pix &= (~(mask << 8));
-            double inp = core::lin2srgb(_input[1]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[1]);
             inp *= 255.;
             pix |= ((uint64_t(inp) & mask) << 8);
         }
         {
             const uint32_t mask = 0xffULL;
             pix &= (~(mask << 16));
-            double inp = core::lin2srgb(_input[0]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[0]);
             inp *= 255.;
             pix |= ((uint64_t(inp) & mask) << 16);
         }
@@ -2366,7 +2347,7 @@ namespace asset
         inline void encode_r11g11b10f(void* _pix, const T* _input)
         {
             using fptr = uint32_t(*)(float);
-            fptr f[3]{ &core::to11bitFloat, &core::to11bitFloat, &core::to10bitFloat};
+            fptr f[3]{ &hlsl::to11bitFloat, &hlsl::to11bitFloat, &hlsl::to10bitFloat};
 
             uint32_t& pix = reinterpret_cast<uint32_t*>(_pix)[0];
             pix = 0u;

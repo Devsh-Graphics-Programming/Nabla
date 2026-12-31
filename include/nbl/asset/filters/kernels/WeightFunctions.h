@@ -1,8 +1,12 @@
 #ifndef _NBL_ASSET_MATH_FUNCTIONS_H_INCLUDED_
 #define _NBL_ASSET_MATH_FUNCTIONS_H_INCLUDED_
 
+#include <cmath>
 #include <limits>
 #include <cstdint>
+#include "nbl/builtin/hlsl/bit.hlsl"
+#include "nbl/builtin/hlsl/limits.hlsl"
+#include "nbl/builtin/hlsl/math/functions.hlsl"
 
 // move later if its useful for anything else
 namespace nbl::core::impl
@@ -58,7 +62,7 @@ struct SDiracFunction final
 		if constexpr (derivative == 0)
 			return std::numeric_limits<double>::infinity();
 		else
-			return core::nan<double>();
+			return hlsl::bit_cast<double>(hlsl::numeric_limits<double>::quiet_NaN);
 	}
 };
 
@@ -78,7 +82,7 @@ struct SBoxFunction final
 			if constexpr (derivative == 0)
 				return 1.0;
 			else
-				return core::nan<double>(); // a bit overkill, but better people don't cut themselves
+				return hlsl::bit_cast<double>(hlsl::numeric_limits<double>::quiet_NaN); // a bit overkill, but better people don't cut themselves
 		}
 		return 0.0;
 	}
@@ -99,9 +103,9 @@ struct STriangleFunction final
 		if (x >= min_support && x < max_support)
 		{
 			if constexpr (derivative == 0)
-				return 1.0 - core::abs(x);
+				return 1.0 - hlsl::abs(x);
 			else
-				return core::nan<double>(); // a bit overkill, but better people don't cut themselves
+				return hlsl::bit_cast<double>(hlsl::numeric_limits<double>::quiet_NaN); // a bit overkill, but better people don't cut themselves
 		}
 		return 0.0;
 	}
@@ -123,7 +127,7 @@ struct SGaussianFunction final
 	{
 		if (x >= min_support && x < max_support)
 		{
-			double retval = exp2(-0.72134752*x*x)*core::inversesqrt(2.0*core::PI<double>()) / std::erff(core::inversesqrt<double>(2.0)*max_support);
+			double retval = exp2(-0.72134752*x*x)*hlsl::rsqrt(2.0*hlsl::numbers::pi<double>) / std::erff(hlsl::rsqrt<double>(2.0)*max_support);
 			if constexpr (derivative != 0)
 				retval *= differentialPolynomialFactor<derivative>().evaluate(x);
 			return retval;
@@ -171,24 +175,24 @@ struct SMitchellFunction final
 		if (x >= min_support && x < max_support)
 		{
 			bool neg = x < 0.f;
-			x = core::abs(x);
+			x = hlsl::abs(x);
 
 			float retval;
 			if constexpr (derivative == 0)
 			{
-				return core::mix(p0 + x * x * (p2 + x * p3), q0 + x * (q1 + x * (q2 + x * q3)), x >= 1.0);
+				return hlsl::mix(p0 + x * x * (p2 + x * p3), q0 + x * (q1 + x * (q2 + x * q3)), x >= 1.0);
 			}
 			else if constexpr (derivative == 1)
 			{
-				retval = core::mix(x * (2.f * p2 + 3.f * x * p3), q1 + x * (2.f * q2 + 3.f * x * q3), x >= 1.0);
+				retval = hlsl::mix(x * (2.f * p2 + 3.f * x * p3), q1 + x * (2.f * q2 + 3.f * x * q3), x >= 1.0);
 			}
 			else if constexpr (derivative == 2)
 			{
-				retval = core::mix(2.f * p2 + 6.f * p3 * x, 2.f * q2 + 6.f * q3 * x, x >= 1.0);
+				retval = hlsl::mix(2.f * p2 + 6.f * p3 * x, 2.f * q2 + 6.f * q3 * x, x >= 1.0);
 			}
 			else if constexpr (derivative == 3)
 			{
-				retval = core::mix(6.f * p3, 6.f * q3, x >= 1.0);
+				retval = hlsl::mix(6.f * p3, 6.f * q3, x >= 1.0);
 			}
 			else
 				retval = 0.f;
@@ -225,29 +229,44 @@ struct SKaiserFunction final
 	{
 		if (x >= min_support && x < max_support)
 		{
-			const float absMinSupport = core::abs(min_support);
+			const float absMinSupport = hlsl::abs(min_support);
 
 			if constexpr (derivative == 0)
 			{
-				const auto PI = core::PI<double>();
-				return core::sinc(x * PI) * core::KaiserWindow(x, alpha, absMinSupport);
+				const auto PI = hlsl::numbers::pi<double>;
+				return hlsl::math::sinc(x * PI) * KaiserWindow(x, alpha, absMinSupport);
 			}
 			else if constexpr (derivative == 1)
 			{
-				const auto PIx = core::PI<double>() * x;
-				double f = core::sinc(PIx);
-				double df = core::PI<double>() * core::d_sinc(PIx);
-				double g = core::KaiserWindow(x, alpha, absMinSupport);
-				double dg = core::d_KaiserWindow(x, alpha, absMinSupport);
+				const auto PIx = hlsl::numbers::pi<double> * x;
+				double f = hlsl::math::sinc(PIx);
+				double df = hlsl::numbers::pi<double> * hlsl::math::d_sinc(PIx);
+				double g = KaiserWindow(x, alpha, absMinSupport);
+				double dg = d_KaiserWindow(x, alpha, absMinSupport);
 				return df * g + f * dg;
 			}
 			else
-				return core::nan<double>();
+				return hlsl::bit_cast<double>(hlsl::numeric_limits<double>::quiet_NaN);
 		}
 		return 0.0;
 	}
 	
 private:
+	static inline float KaiserWindow(const float x, const float alpha, const float width)
+	{
+		const float p = x/width;
+		return float(std::cyl_bessel_i(0.0,double(std::sqrt(1.f-p*p)*alpha)))/float(std::cyl_bessel_i(0.0,double(alpha)));
+	}
+	static inline float d_KaiserWindow(const float x, const float alpha, const float width)
+	{
+		const float p = x/width;
+		const float s = std::sqrt(1.f-p*p);
+		const float du = -p*alpha/(width*s);
+		const double u = s*alpha;
+		// I_0' = I_1
+		return du*float(std::cyl_bessel_i(1.0,u))/float(std::cyl_bessel_i(0.0,double(alpha)));
+	}
+
 	// important constant, do not touch, do not tweak
 	static inline constexpr float alpha = 3.f;
 };

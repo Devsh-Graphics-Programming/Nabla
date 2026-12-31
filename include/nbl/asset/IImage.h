@@ -6,7 +6,6 @@
 
 #include "nbl/core/util/bitflag.h"
 #include "nbl/core/containers/refctd_dynamic_array.h"
-#include "nbl/core/math/glslFunctions.tcc"
 
 #include "nbl/asset/format/EFormat.h"
 #include "nbl/asset/IBuffer.h"
@@ -16,6 +15,8 @@
 #include "nbl/system/ILogger.h"
 
 #include "nbl/builtin/hlsl/enums.hlsl"
+#include "nbl/builtin/hlsl/cpp_compat/intrinsics.hlsl"
+#include "nbl/builtin/hlsl/functional.hlsl"
 
 #include <bitset>
 #include <compare>
@@ -194,7 +195,7 @@ class IImage : public virtual core::IReferenceCounted
 
 			inline auto					getTexelStrides() const
 			{
-				core::vector3du32_SIMD trueExtent;
+				hlsl::uint32_t3 trueExtent;
 				trueExtent.x = bufferRowLength ? bufferRowLength:imageExtent.width;
 				trueExtent.y = bufferImageHeight ? bufferImageHeight:imageExtent.height;
 				trueExtent.z = imageExtent.depth;
@@ -211,11 +212,11 @@ class IImage : public virtual core::IReferenceCounted
 			{
 				return info.convert3DTexelStridesTo1DByteStrides(getTexelStrides());
 			}
-			static inline uint64_t		getLocalByteOffset(const core::vector3du32_SIMD& localXYZLayerOffset, const core::vector3du32_SIMD& byteStrides)
+			static inline uint64_t		getLocalByteOffset(const hlsl::uint32_t4& localXYZLayerOffset, const hlsl::uint32_t4& byteStrides)
 			{
-				return core::dot(localXYZLayerOffset,byteStrides)[0];
+				return hlsl::dot(localXYZLayerOffset,byteStrides);
 			}
-			inline uint64_t				getByteOffset(const core::vector3du32_SIMD& localXYZLayerOffset, const core::vector3du32_SIMD& byteStrides) const
+			inline uint64_t				getByteOffset(const hlsl::uint32_t4& localXYZLayerOffset, const hlsl::uint32_t4& byteStrides) const
 			{
 				return bufferOffset+getLocalByteOffset(localXYZLayerOffset,byteStrides);
 			}
@@ -353,15 +354,15 @@ class IImage : public virtual core::IReferenceCounted
 			switch (type)
 			{
 				case ET_3D:
-					maxSideLen = core::max<uint32_t>(extent.depth,maxSideLen);
+					maxSideLen = hlsl::max<uint32_t>(extent.depth,maxSideLen);
 					[[fallthrough]];
 				case ET_2D:
-					maxSideLen = core::max<uint32_t>(extent.height,maxSideLen);
+					maxSideLen = hlsl::max<uint32_t>(extent.height,maxSideLen);
 					break;
 				default:
 					break;
 			}
-			const uint32_t round = core::roundUpToPoT<uint32_t>(maxSideLen);
+			const uint32_t round = hlsl::roundUpToPoT<uint32_t>(maxSideLen);
 			return hlsl::findLSB(round);
 		}
 		inline static uint32_t calculateFullMipPyramidLevelCount(const VkExtent3D& extent, E_TYPE type)
@@ -381,11 +382,11 @@ class IImage : public virtual core::IReferenceCounted
 				for (auto i = 0; i < 3; i++)
 				{
 					auto& inout = (&std::get<VkExtent3D>(size_arraycnt_mips).width)[i];
-					inout = core::max(inout, (&e.width)[i] + (&o.width)[i]);
+					inout = hlsl::max(inout, (&e.width)[i] + (&o.width)[i]);
 				}
 				const auto& sub = it->getDstSubresource();
-				std::get<1u>(size_arraycnt_mips) = core::max(std::get<1u>(size_arraycnt_mips), sub.baseArrayLayer + sub.layerCount);
-				std::get<2u>(size_arraycnt_mips) = core::max(std::get<2u>(size_arraycnt_mips), sub.mipLevel);
+				std::get<1u>(size_arraycnt_mips) = hlsl::max(std::get<1u>(size_arraycnt_mips), sub.baseArrayLayer + sub.layerCount);
+				std::get<2u>(size_arraycnt_mips) = hlsl::max(std::get<2u>(size_arraycnt_mips), sub.mipLevel);
 			}
 			std::get<2u>(size_arraycnt_mips)++;
 			return size_arraycnt_mips;
@@ -584,7 +585,7 @@ class IImage : public virtual core::IReferenceCounted
 			if (pRegionsBegin==pRegionsEnd)
 				return false;
 			
-			const core::vector3du32_SIMD zero(0u,0u,0u,0u);
+			const hlsl::uint32_t3 zero(0u,0u,0u);
 			for (auto it=pRegionsBegin; it!=pRegionsEnd; it++)
 			{
 				if (!validatePotentialCopies_shared(pRegionsEnd,it))
@@ -619,17 +620,18 @@ class IImage : public virtual core::IReferenceCounted
 						break;
 				}
 
-				auto minPt = core::vector3du32_SIMD(off.x,off.y,off.z);
+				auto minPt = hlsl::uint32_t3(off.x,off.y,off.z);
 				auto srcBlockDims = asset::getBlockDimensions(srcImage->getCreationParameters().format);
-				if (((minPt%srcBlockDims)!=zero).any())
+				if (hlsl::any((minPt%srcBlockDims)!=zero))
 				{
 					assert(false);
 					return false;
 				}
 
-				auto maxPt = core::vector3du32_SIMD(ext.width,ext.height,ext.depth)+minPt;
+				auto maxPt = hlsl::uint32_t3(ext.width,ext.height,ext.depth)+minPt;
 				auto srcMipSize = srcImage->getMipSize(it->srcSubresource.mipLevel);
-				if ((maxPt>srcMipSize || (maxPt!=srcMipSize && ((maxPt%srcBlockDims)!=zero))).any())
+				const auto pastEnd = hlsl::greater<hlsl::uint32_t3>{}(maxPt,srcMipSize);
+				if (hlsl::any(pastEnd || (maxPt!=srcMipSize && (maxPt%srcBlockDims)!=zero)))
 				{
 					assert(false);
 					return false;
@@ -653,34 +655,34 @@ class IImage : public virtual core::IReferenceCounted
 		}
 
 		//! Returns bits per pixel.
-		inline core::rational<uint32_t> getBytesPerPixel() const
+		inline hlsl::rational<uint32_t> getBytesPerPixel() const
 		{
 			return asset::getBytesPerPixel(m_creationParams.format);
 		}
 
 		//!
-		inline core::vector3du32_SIMD getMipSize(uint32_t level=0u) const
+		inline hlsl::uint32_t3 getMipSize(uint32_t level=0u) const
 		{
-			return core::max<core::vector3du32_SIMD>(
-				core::vector3du32_SIMD(
+			return hlsl::max<hlsl::uint32_t3>(
+				hlsl::uint32_t3(
 					m_creationParams.extent.width,
 					m_creationParams.extent.height,
 					m_creationParams.extent.depth
 				)/(0x1u<<level),
-				core::vector3du32_SIMD(1u,1u,1u)
+				hlsl::uint32_t3(1u,1u,1u)
 			);      
 		}
 
 		//! Returns image data size in bytes
 		inline size_t getImageDataSizeInBytes() const
 		{
-			core::rational<size_t> bytesPerPixel = getBytesPerPixel();
+			hlsl::rational<size_t> bytesPerPixel = getBytesPerPixel();
 			size_t memreq = 0ull;
 			for (uint32_t i=0u; i<m_creationParams.mipLevels; i++)
 			{
 				auto levelSize = info.roundToBlockSize(getMipSize(i));
 				auto memsize = size_t(levelSize[0]*levelSize[1])*size_t(levelSize[2]*m_creationParams.arrayLayers)*bytesPerPixel;
-				assert(memsize.getNumerator() % memsize.getDenominator() == 0u);
+				assert(memsize.numerator % memsize.denominator == 0u);
 				memreq += memsize.getIntegerApprox();
 			}
 			return memreq;
@@ -750,8 +752,8 @@ class IImage : public virtual core::IReferenceCounted
 				return false;
 
 
-			const core::vector3du32_SIMD zero(0u,0u,0u,0u);
-			auto extentSIMD = core::vector3du32_SIMD(m_creationParams.extent.width,m_creationParams.extent.height,m_creationParams.extent.depth);
+			const hlsl::uint32_t3 zero(0u,0u,0u);
+			auto extentSIMD = hlsl::uint32_t3(m_creationParams.extent.width,m_creationParams.extent.height,m_creationParams.extent.depth);
 			auto blockByteSize = asset::getTexelOrBlockBytesize(m_creationParams.format);
 			auto dstBlockDims = asset::getBlockDimensions(m_creationParams.format);
 			for (auto it=pRegionsBegin; it!=pRegionsEnd; it++)
@@ -789,11 +791,11 @@ class IImage : public virtual core::IReferenceCounted
 						break;
 				}
 
-				auto minPt2 = core::vector3du32_SIMD(off2.x,off2.y,off2.z);
-				if ((minPt2%dstBlockDims!=zero).any())
+				auto minPt2 = hlsl::uint32_t3(off2.x,off2.y,off2.z);
+				if (hlsl::any(minPt2%dstBlockDims!=zero))
 					return false;
 
-				auto maxPt2 = core::vector3du32_SIMD(ext2.width,ext2.height,ext2.depth);
+				auto maxPt2 = hlsl::uint32_t3(ext2.width,ext2.height,ext2.depth);
 				bool die = false;
 				if constexpr(std::is_base_of<IImage,SourceType>::value)
 				{
@@ -849,7 +851,7 @@ class IImage : public virtual core::IReferenceCounted
 					return false;
 
 				maxPt2 += minPt2;
-				if ((maxPt2>extentSIMD).any())
+				if (hlsl::any(hlsl::greater<hlsl::uint32_t3>{}(maxPt2,extentSIMD)))
 					return false;
 			}
 
@@ -873,9 +875,9 @@ class IImage : public virtual core::IReferenceCounted
 			const auto& off = it->getDstOffset();
 			const auto& ext = it->getExtent();
 			const auto& subresource = it->getDstSubresource();
-			core::vector3du32_SIMD minPt(off.x,off.y,off.z);
-			auto maxPt = core::vector3du32_SIMD(ext.width,ext.height,ext.depth)+minPt;
-			if (*std::max_element(maxPt.pointer, maxPt.pointer+3) > ((0x1u<<kMaxMipLevel) >> subresource.mipLevel))
+			hlsl::uint32_t3 minPt(off.x,off.y,off.z);
+			auto maxPt = hlsl::uint32_t3(ext.width,ext.height,ext.depth)+minPt;
+			if (*std::max_element(&maxPt[0], &maxPt[0] + 3) > ((0x1u << kMaxMipLevel) >> subresource.mipLevel))
 				return false;
 			if (subresource.baseArrayLayer+subresource.layerCount > kMaxArrayCount)
 				return false;
@@ -898,9 +900,10 @@ class IImage : public virtual core::IReferenceCounted
 
 				const auto& off2 = it2->getDstOffset();
 				const auto& ext2 = it2->getExtent();
-				core::vector3du32_SIMD minPt2(off2.x,off2.y,off2.z);
-				auto maxPt2 = core::vector3du32_SIMD(ext2.width,ext2.height,ext2.depth)+minPt2;
-				if ((minPt<maxPt2&&maxPt>minPt2).all())
+				hlsl::uint32_t3 minPt2(off2.x,off2.y,off2.z);
+				auto maxPt2 = hlsl::uint32_t3(ext2.width,ext2.height,ext2.depth)+minPt2;
+				hlsl::less<hlsl::uint32_t3> less;
+				if (hlsl::all(less(minPt,maxPt2)) && hlsl::all(less(minPt2,maxPt)))
 					return false;
 			}
 			#endif

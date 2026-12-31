@@ -58,17 +58,17 @@ public:
     enum CameraCapability : uint32_t
     {
         None = 0u,
-        SphericalTarget = core::createBitmask({ 0 }),
-        DynamicPerspectiveFov = core::createBitmask({ 1 })
+        SphericalTarget = hlsl::createBitmask({ 0 }),
+        DynamicPerspectiveFov = hlsl::createBitmask({ 1 })
     };
 
     /// @brief Typed state fragments that helper layers may capture from or apply to a camera.
     enum GoalStateMask : uint32_t
     {
         GoalStateNone = 0u,
-        GoalStateSphericalTarget = core::createBitmask({ 0 }),
-        GoalStateDynamicPerspective = core::createBitmask({ 1 }),
-        GoalStatePath = core::createBitmask({ 2 })
+        GoalStateSphericalTarget = hlsl::createBitmask({ 0 }),
+        GoalStateDynamicPerspective = hlsl::createBitmask({ 1 }),
+        GoalStatePath = hlsl::createBitmask({ 2 })
     };
 
     using capability_flags_t = core::bitflag<CameraCapability>;

@@ -27,7 +27,7 @@
                 worldSpaceIESTransform[1].w = 0;
                 worldSpaceIESTransform[2].w = 0;
 
-                const float THRESHOLD = core::exp2(-14.f);
+                const float THRESHOLD = hlsl::exp2(-14.f);
                 const auto det = core::determinant(worldSpaceIESTransform);
 
                 if (abs(det) < THRESHOLD) // protect us from determinant = 0 where inverse transform doesn't exist because the matrix is singular, also we don't want to be too much close to 0 because of the matrix conditioning index becoming higher and higher
@@ -37,8 +37,8 @@
                 }
 
                 profile.right_hand = det > 0.0f;
-                profile.up = core::normalize(worldSpaceIESTransform[1]);
-                profile.view = core::normalize(worldSpaceIESTransform[2]);
+                profile.up = hlsl::normalize(worldSpaceIESTransform[1]);
+                profile.view = hlsl::normalize(worldSpaceIESTransform[2]);
             }
     
 

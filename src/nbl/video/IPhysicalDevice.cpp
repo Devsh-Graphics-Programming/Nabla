@@ -186,7 +186,7 @@ float getBcFormatMaxPrecision(asset::E_FORMAT format, uint32_t channel)
 
     if (isSRGBFormat(format))
     {
-        return core::srgb2lin(0.0 + rcpUnit) - core::srgb2lin(0.0);
+        return hlsl::colorspace::eotf::sRGB(0.0 + rcpUnit) - hlsl::colorspace::eotf::sRGB(0.0);
     }
 
     return rcpUnit;

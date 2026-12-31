@@ -19,7 +19,7 @@ namespace nbl::scene
 #if 0
 #define uint uint32_t
 #define int int32_t
-#define uvec4 core::vectorSIMDu32
+#define uvec4 hlsl::uint32_t4
 #include "nbl/builtin/glsl/transform_tree/relative_transform_modification.glsl"
 #include "nbl/builtin/glsl/transform_tree/modification_request_range.glsl"
 #undef uvec4
@@ -402,7 +402,7 @@ class ITransformTreeManager : public virtual core::IReferenceCounted
 				if (reqs.transformCount)
 				{
 					constexpr uint32_t kNodesInATransform = sizeof(ITransformTree::relative_transform_t)/sizeof(uint32_t);
-					reqs.transformScratchCount = reqs.transformCount+core::roundUp(reqs.nodeCount,kNodesInATransform);
+					reqs.transformScratchCount = reqs.transformCount+hlsl::roundUp(reqs.nodeCount,kNodesInATransform);
 				}
 				return reqs;
 			}
@@ -758,8 +758,8 @@ class ITransformTreeManager : public virtual core::IReferenceCounted
 		struct DebugPushConstants
 		{
 			core::matrix4SIMD viewProjectionMatrix;
-			core::vector4df_SIMD lineColor;
-			core::vector4df_SIMD aabbColor;
+			hlsl::float32_t4 lineColor = hlsl::float32_t4(0.f);
+			hlsl::float32_t4 aabbColor = hlsl::float32_t4(0.f);
 		};
 		inline void debugDraw(
 			video::IGPUCommandBuffer* cmdbuf, const video::IGPUGraphicsPipeline* pipeline, const ITransformTree* tree,
@@ -811,15 +811,15 @@ class ITransformTreeManager : public virtual core::IReferenceCounted
 			const uint64_t ssboOffsetAlignment = limits.minSSBOAlignment;
 			if (prop_ix!=ITransformTree::relative_transform_prop_ix)
 			{
-				offset = core::roundUp(offset+sizeof(ITransformTree::relative_transform_t),ssboOffsetAlignment);
+				offset = hlsl::roundUp(offset+sizeof(ITransformTree::relative_transform_t),ssboOffsetAlignment);
 				if (prop_ix!=ITransformTree::parent_prop_ix)
 				{
-					offset = core::roundUp(offset+sizeof(ITransformTree::parent_t),ssboOffsetAlignment);
+					offset = hlsl::roundUp(offset+sizeof(ITransformTree::parent_t),ssboOffsetAlignment);
 					if (prop_ix!=ITransformTree::modified_stamp_prop_ix)
 					{
-						offset = core::roundUp(offset+sizeof(ITransformTree::modified_stamp_t),ssboOffsetAlignment);
+						offset = hlsl::roundUp(offset+sizeof(ITransformTree::modified_stamp_t),ssboOffsetAlignment);
 						if (prop_ix!=ITransformTree::recomputed_stamp_prop_ix)
-							return core::roundUp(offset+sizeof(ITransformTree::recomputed_stamp_t),ssboOffsetAlignment);
+							return hlsl::roundUp(offset+sizeof(ITransformTree::recomputed_stamp_t),ssboOffsetAlignment);
 					}
 				}
 			}

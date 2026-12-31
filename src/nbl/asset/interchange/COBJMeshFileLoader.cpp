@@ -310,20 +310,20 @@ asset::SAssetBundle COBJMeshFileLoader::loadAsset(system::IFile* _file, const as
                 }
 				else
                 {
-					v.uv[0] = core::nan<float>();
-					v.uv[1] = core::nan<float>();
+					v.uv[0] = hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
+					v.uv[1] = hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
                 }
                 //set normal
 				if ( -1 != Idx[2] )
                 {
-					core::vectorSIMDf simdNormal;
+					hlsl::float32_t4 simdNormal = hlsl::float32_t4(0.f);
 					simdNormal.set(normalsBuffer[Idx[2]].data);
                     simdNormal.makeSafe3D();
 					v.normal32bit = quantNormalCache->quantize<EF_A2B10G10R10_SNORM_PACK32>(simdNormal);
                 }
 				else
 				{
-					v.normal32bit = core::vectorSIMDu32(0u);
+					v.normal32bit = hlsl::uint32_t4(0u);
                     recalcNormals.back() = true;
 				}
 
@@ -403,7 +403,7 @@ asset::SAssetBundle COBJMeshFileLoader::loadAsset(system::IFile* _file, const as
 			submeshes[i]->setIndexBufferBinding({ixBufOffset,nullptr});
             ixBufOffset += indices[i].size()*4ull;
 
-            const uint32_t hasUV = !core::isnan(vertices[indices[i][0]].uv[0]);
+            const uint32_t hasUV = !hlsl::isnan(vertices[indices[i][0]].uv[0]);
 			using namespace std::string_literals;
 			_params.logger.log("Has UV: "s + (hasUV ? "YES":"NO"), system::ILogger::ELL_DEBUG);
 			// search in loaded
@@ -631,7 +631,7 @@ uint32_t COBJMeshFileLoader::copyWord(char* outBuf, const char* const inBuf, uin
 		++i;
 	}
 
-	uint32_t length = core::min(i, outBufLength-1);
+	uint32_t length = hlsl::min(i, outBufLength-1);
 	for (uint32_t j=0; j<length; ++j)
 		outBuf[j] = inBuf[j];
 

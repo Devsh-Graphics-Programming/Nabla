@@ -6,6 +6,8 @@
 #define _NBL_EXT_C_DRAW_3D_LINE_INCLUDED_
 
 #include "nabla.h"
+#include "nbl/builtin/hlsl/math/linalg/basic.hlsl"
+#include "nbl/builtin/hlsl/shapes/aabb.hlsl"
 #include "nbl/ext/DebugDraw/Draw3DLineShaders.h"
 
 namespace nbl
@@ -91,17 +93,24 @@ class CDraw3DLine : public core::IReferenceCounted
 		*/
 		void recordToCommandBuffer(video::IGPUCommandBuffer* cmdBuffer, video::IGPUGraphicsPipeline* graphics_pipeline);
 
-		inline void addBox(const core::aabbox3df& box, float r, float g, float b, float a, const hlsl::float32_t3x4& tform=hlsl::float32_t3x4())
+		inline void addBox(const hlsl::shapes::AABB<3,hlsl::float32_t>& box, float r, float g, float b, float a, const hlsl::float32_t3x4& tform=hlsl::math::linalg::identity<hlsl::float32_t3x4>())
 		{
 			auto addLine = [&](auto s, auto e) -> void
 			{
-				m_lines.emplace_back(S3DLineVertex{{s.X,s.Y,s.Z},{r,g,b,a}},S3DLineVertex{{e.X,e.Y,e.Z},{r,g,b,a}});
+				m_lines.emplace_back(S3DLineVertex{{s.x,s.y,s.z},{r,g,b,a}},S3DLineVertex{{e.x,e.y,e.z},{r,g,b,a}});
 			};
 
-			core::vectorSIMDf verts[8];
-			box.getEdges(verts);
+			hlsl::float32_t3 verts[8];
 			for (auto i=0; i<8; i++)
-				tform.pseudoMulWith4x1(verts[i]);
+			{
+				const hlsl::float32_t4 corner(
+					(i&4) ? box.maxVx.x:box.minVx.x,
+					(i&1) ? box.maxVx.y:box.minVx.y,
+					(i&2) ? box.maxVx.z:box.minVx.z,
+					1.f
+				);
+				verts[i] = hlsl::mul(tform,corner);
+			}
 
 			addLine(verts[0], verts[1]);
 			addLine(verts[0], verts[2]);

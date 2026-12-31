@@ -37,7 +37,7 @@ class NBL_API2 IGeometryCollection : public virtual core::IReferenceCounted
                 return true;
             }
 
-            inline bool hasTransform() const {return !core::isnan(transform[0][0]);}
+            inline bool hasTransform() const {return !hlsl::isnan(transform[0][0]);}
 
             hlsl::float32_t3x4 transform = hlsl::float32_t3x4(std::numeric_limits<float>::quiet_NaN());
             core::smart_refctd_ptr<IGeometry<BufferType>> geometry = {};

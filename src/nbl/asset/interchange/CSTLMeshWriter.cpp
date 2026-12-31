@@ -6,7 +6,8 @@
 #include "nbl/system/IFile.h"
 
 #include "CSTLMeshWriter.h"
-#include "SColor.h"
+#include "nbl/asset/format/encodePixels.h"
+#include "nbl/builtin/hlsl/shapes/triangle.hlsl"
 
 using namespace nbl;
 using namespace nbl::asset;
@@ -67,7 +68,7 @@ template <class I>
 inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& noIndices, system::IFile* file, uint32_t _colorVaid, IAssetWriter::SAssetWriteContext* context, size_t* fileOffset)
 {
 	auto& inputParams = buffer->getPipeline()->getCachedCreationParams().vertexInput;
-	bool hasColor = inputParams.enabledAttribFlags & core::createBitmask({ COLOR_ATTRIBUTE });
+	bool hasColor = inputParams.enabledAttribFlags & hlsl::createBitmask({ COLOR_ATTRIBUTE });
     const asset::E_FORMAT colorType = static_cast<asset::E_FORMAT>(hasColor ? inputParams.attributes[COLOR_ATTRIBUTE].format : asset::EF_UNKNOWN);
 
     const uint32_t indexCount = buffer->getIndexCount();
@@ -82,7 +83,7 @@ inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& no
                 idx[i] = ((I*)buffer->getIndices())[j + i];
         }
 
-        core::vectorSIMDf v[3];
+        hlsl::float32_t4 v[3];
         for (uint32_t i = 0u; i < 3u; ++i)
             v[i] = buffer->getPosition(idx[i]);
 
@@ -98,33 +99,36 @@ inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& no
                     buffer->getAttribute(d, _colorVaid, idx[i]);
                     res[0] += d[0]; res[1] += d[1]; res[2] += d[2];
                 }
-                color = video::RGB16(res[0]/3, res[1]/3, res[2]/3);
+                // the integer encode takes 5 bit channels in BGRA order
+                const uint64_t bgra[4] = { (res[2]/3)>>3, (res[1]/3)>>3, (res[0]/3)>>3, 1u };
+                asset::encodePixels<asset::EF_A1R5G5B5_UNORM_PACK16,uint64_t>(&color, bgra);
             }
             else
             {
-                core::vectorSIMDf res;
+                hlsl::float32_t4 res = hlsl::float32_t4(0.f);
                 for (uint32_t i = 0u; i < 3u; ++i)
                 {
-                    core::vectorSIMDf d;
+                    hlsl::float32_t4 d = hlsl::float32_t4(0.f);
                     buffer->getAttribute(d, _colorVaid, idx[i]);
                     res += d;
                 }
                 res /= 3.f;
-                color = video::RGB16(res.X, res.Y, res.Z);
+                const double rgba[4] = { res.x, res.y, res.z, 1.0 };
+                asset::encodePixels<asset::EF_A1R5G5B5_UNORM_PACK16,double>(&color, rgba);
             }
         }
 
-		core::vectorSIMDf normal = core::plane3dSIMDf(v[0], v[1], v[2]).getNormal();
-		core::vectorSIMDf vertex1 = v[2];
-		core::vectorSIMDf vertex2 = v[1];
-		core::vectorSIMDf vertex3 = v[0];
+		hlsl::float32_t3 vertex1 = hlsl::float32_t3(v[2]);
+		hlsl::float32_t3 vertex2 = hlsl::float32_t3(v[1]);
+		hlsl::float32_t3 vertex3 = hlsl::float32_t3(v[0]);
+		hlsl::float32_t3 normal = hlsl::shapes::util::triangleNormal(vertex3, vertex2, vertex1);
 
 		auto flipVectors = [&]()
 		{
-			vertex1.X = -vertex1.X;
-			vertex2.X = -vertex2.X;
-			vertex3.X = -vertex3.X;
-			normal = core::plane3dSIMDf(vertex1, vertex2, vertex3).getNormal();
+			vertex1.x = -vertex1.x;
+			vertex2.x = -vertex2.x;
+			vertex3.x = -vertex3.x;
+			normal = hlsl::shapes::util::triangleNormal(vertex1, vertex2, vertex3);
 		};
 
 		if (!(context->params.flags & E_WRITER_FLAGS::EWF_MESH_IS_RIGHT_HANDED))
@@ -355,31 +359,31 @@ bool CSTLMeshWriter::writeMeshASCII(const asset::ICPUMesh* mesh, SContext* conte
 	return true;
 }
 
-void CSTLMeshWriter::getVectorAsStringLine(const core::vectorSIMDf& v, std::string& s) const
+void CSTLMeshWriter::getVectorAsStringLine(const hlsl::float32_t4& v, std::string& s) const
 {
     std::ostringstream tmp;
-    tmp << v.X << " " << v.Y << " " << v.Z << "\n";
+    tmp << v.x << " " << v.y << " " << v.z << "\n";
     s = std::string(tmp.str().c_str());
 }
 
 void CSTLMeshWriter::writeFaceText(
-		const core::vectorSIMDf& v1,
-		const core::vectorSIMDf& v2,
-		const core::vectorSIMDf& v3,
+		const hlsl::float32_t4& v1,
+		const hlsl::float32_t4& v2,
+		const hlsl::float32_t4& v3,
 		SContext* context)
 {
-	core::vectorSIMDf vertex1 = v3;
-	core::vectorSIMDf vertex2 = v2;
-	core::vectorSIMDf vertex3 = v1;
-	core::vectorSIMDf normal = core::plane3dSIMDf(vertex1, vertex2, vertex3).getNormal();
+	hlsl::float32_t3 vertex1 = hlsl::float32_t3(v3);
+	hlsl::float32_t3 vertex2 = hlsl::float32_t3(v2);
+	hlsl::float32_t3 vertex3 = hlsl::float32_t3(v1);
+	hlsl::float32_t3 normal = hlsl::shapes::util::triangleNormal(vertex1, vertex2, vertex3);
 	std::string tmp;
 
 	auto flipVectors = [&]()
 	{
-		vertex1.X = -vertex1.X;
-		vertex2.X = -vertex2.X;
-		vertex3.X = -vertex3.X;
-		normal = core::plane3dSIMDf(vertex1, vertex2, vertex3).getNormal();
+		vertex1.x = -vertex1.x;
+		vertex2.x = -vertex2.x;
+		vertex3.x = -vertex3.x;
+		normal = hlsl::shapes::util::triangleNormal(vertex1, vertex2, vertex3);
 	};
 	
 	if (!(context->writeContext.params.flags & E_WRITER_FLAGS::EWF_MESH_IS_RIGHT_HANDED))
@@ -392,7 +396,7 @@ void CSTLMeshWriter::writeFaceText(
 		context->fileOffset += success.getBytesProcessed();
 	}
 
-	getVectorAsStringLine(normal, tmp);
+	getVectorAsStringLine(hlsl::float32_t4(normal, 0), tmp);
 
 	{
 		system::IFile::success_t success;;
@@ -415,7 +419,7 @@ void CSTLMeshWriter::writeFaceText(
 		context->fileOffset += success.getBytesProcessed();
 	}
 
-	getVectorAsStringLine(vertex1, tmp);
+	getVectorAsStringLine(hlsl::float32_t4(vertex1, 0), tmp);
 
 	{
 		system::IFile::success_t success;;
@@ -431,7 +435,7 @@ void CSTLMeshWriter::writeFaceText(
 		context->fileOffset += success.getBytesProcessed();
 	}
 
-	getVectorAsStringLine(vertex2, tmp);
+	getVectorAsStringLine(hlsl::float32_t4(vertex2, 0), tmp);
 
 	{
 		system::IFile::success_t success;;
@@ -447,7 +451,7 @@ void CSTLMeshWriter::writeFaceText(
 		context->fileOffset += success.getBytesProcessed();
 	}
 
-	getVectorAsStringLine(vertex3, tmp);
+	getVectorAsStringLine(hlsl::float32_t4(vertex3, 0), tmp);
 
 	{
 		system::IFile::success_t success;;

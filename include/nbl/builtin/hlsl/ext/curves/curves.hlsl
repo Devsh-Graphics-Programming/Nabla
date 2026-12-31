@@ -403,7 +403,7 @@ struct EllipticalArcInfo
 			return false;
 		if (angleBounds.y == angleBounds.x)
 			return false;
-		if (abs(angleBounds.y - angleBounds.x) > 2.0 * nbl::core::PI<float_t>())
+		if (abs(angleBounds.y - angleBounds.x) > 2.0 * nbl::hlsl::numbers::pi<float_t>)
 			return false;
 		return true;
 	}
@@ -525,8 +525,8 @@ public:
 	{
 		const float_t2 cusps = curve.findCusps();
 
-		const float_t t0 = nbl::core::min(cusps[0], cusps[1]);
-		const float_t t1 = nbl::core::max(cusps[0], cusps[1]);
+		const float_t t0 = nbl::hlsl::min(cusps[0], cusps[1]);
+		const float_t t1 = nbl::hlsl::max(cusps[0], cusps[1]);
 
 		const bool firstCusp = t0 > 0.0 && t0 < 1.0;
 		const bool secondCusp = t1 > 0.0 && t1 < 1.0;
@@ -554,7 +554,7 @@ private:
 		const float_t2 localChord = bezier.P2 - bezier.P0;
 		const float_t localX = dot(normalize(localChord), bezier.P1 - bezier.P0);
 		const bool outside = localX<0 || localX>length(localChord);
-		if (outside || nbl::core::isnan(bezier.P1.x) || nbl::core::isnan(bezier.P1.y))
+		if (outside || hlsl::isnan(bezier.P1.x) || hlsl::isnan(bezier.P1.y))
 		{
 			// _NBL_DEBUG_BREAK_IF(true); // this shouldn't happen but we fix it just in case anyways
 			bezier.P1 = bezier.P0 * 0.4 + bezier.P2 * 0.6;
@@ -608,9 +608,9 @@ private:
 				{
 					const float_t2 curvePositionAtSplit = curve.computePosition(split);
 					float_t bezierYAtSplit = bezier.calcYatX(curvePositionAtSplit.x);
-					//_NBL_DEBUG_BREAK_IF(nbl::core::isnan(bezierYAtSplit)); 
+					//_NBL_DEBUG_BREAK_IF(hlsl::isnan(bezierYAtSplit)); 
 					// TODO: maybe a better error comaprison is find the normal at split and intersect with the bezier
-					if (nbl::core::isnan(bezierYAtSplit) || abs(curvePositionAtSplit.y - bezierYAtSplit) > targetMaxError)
+					if (hlsl::isnan(bezierYAtSplit) || abs(curvePositionAtSplit.y - bezierYAtSplit) > targetMaxError)
 						shouldSubdivide = true;
 				}
 			}

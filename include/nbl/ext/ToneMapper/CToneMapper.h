@@ -28,8 +28,8 @@ class CToneMapper : public core::IReferenceCounted, public core::InterfaceUnmova
 		{
 				inline void setAdaptationFactorFromFrameDelta(float frameDeltaSeconds, float upAdaptationPerSecondLog2=-1.1f, float downAdaptationPerSecondLog2=-0.2f)
 				{
-					float up = core::exp2(upAdaptationPerSecondLog2*frameDeltaSeconds);
-					float down = core::exp2(downAdaptationPerSecondLog2*frameDeltaSeconds);
+					float up = hlsl::exp2(upAdaptationPerSecondLog2*frameDeltaSeconds);
+					float down = hlsl::exp2(downAdaptationPerSecondLog2*frameDeltaSeconds);
 
 					upExposureAdaptationFactorAsHalf = static_cast<hlsl::float16_t>(up);
 					downExposureAdaptationFactorAsHalf = static_cast<hlsl::float16_t>(down);
@@ -200,7 +200,7 @@ class CToneMapper : public core::IReferenceCounted, public core::InterfaceUnmova
 			const std::tuple<asset::E_FORMAT,asset::E_COLOR_PRIMARIES,asset::ELECTRO_OPTICAL_TRANSFER_FUNCTION>& inputColorSpace,
 			const std::tuple<asset::E_FORMAT,asset::E_COLOR_PRIMARIES,asset::OPTICO_ELECTRICAL_TRANSFER_FUNCTION>& outputColorSpace,
 			E_OPERATOR _operator,
-			bool usingLumaMeter=false, LumaMeter::CLumaMeter::E_METERING_MODE meterMode=LumaMeter::CLumaMeter::EMM_COUNT, float minLuma=core::nan<float>(), float maxLuma=core::nan<float>(),
+			bool usingLumaMeter=false, LumaMeter::CLumaMeter::E_METERING_MODE meterMode=LumaMeter::CLumaMeter::EMM_COUNT, float minLuma=hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN), float maxLuma=hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN),
 			bool usingTemporalAdaptation=false
 		);
 
@@ -222,8 +222,8 @@ class CToneMapper : public core::IReferenceCounted, public core::InterfaceUnmova
 			auto imgViewSize = params.image->getMipSize(params.subresourceRange.baseMipLevel);
 			imgViewSize.w = params.subresourceRange.layerCount;
 			
-			const core::vectorSIMDu32 workgroupSize(workGroupSizeX,workGroupSizeY,1,1);
-			auto groups = (imgViewSize+workgroupSize-core::vectorSIMDu32(1,1,1,1))/workgroupSize;
+			const hlsl::uint32_t4 workgroupSize(workGroupSizeX,workGroupSizeY,1,1);
+			auto groups = (imgViewSize+workgroupSize-hlsl::uint32_t4(1,1,1,1))/workgroupSize;
 
 			if (srcStageMask != asset::E_PIPELINE_STAGE_FLAGS::EPSF_TOP_OF_PIPE_BIT && srcImageBarrierCount)
 				cmdbuf->pipelineBarrier(srcStageMask, asset::EPSF_COMPUTE_SHADER_BIT, asset::EDF_NONE, 0u, nullptr, 0u, nullptr, srcImageBarrierCount, srcImageBarriers);

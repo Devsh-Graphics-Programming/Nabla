@@ -9,6 +9,8 @@
 
 #include "nbl/asset/IAsset.h"
 #include "nbl/asset/format/EFormat.h"
+#include "nbl/asset/format/decodePixels.h"
+#include "nbl/asset/format/encodePixels.h"
 
 
 namespace nbl::asset

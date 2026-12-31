@@ -40,16 +40,16 @@ class CSkinInstanceCache final : public ISkinInstanceCache
                 };
 
                 explicit_params.jointNodeBuffer.offset = 0ull;
-                explicit_params.jointNodeBuffer.size = core::roundUp<size_t>(params.jointCapacity*sizeof(joint_t),limits.minSSBOAlignment);
+                explicit_params.jointNodeBuffer.size = hlsl::roundUp<size_t>(params.jointCapacity*sizeof(joint_t),limits.minSSBOAlignment);
                 explicit_params.jointNodeBuffer.buffer = createAndAllocateSkinningBuffer(explicit_params.jointNodeBuffer.size);
                 explicit_params.skinningMatrixBuffer.offset = 0ull;
-                explicit_params.skinningMatrixBuffer.size = core::roundUp<size_t>(params.jointCapacity*sizeof(skinning_matrix_t),limits.minSSBOAlignment);
+                explicit_params.skinningMatrixBuffer.size = hlsl::roundUp<size_t>(params.jointCapacity*sizeof(skinning_matrix_t),limits.minSSBOAlignment);
                 explicit_params.skinningMatrixBuffer.buffer = createAndAllocateSkinningBuffer(explicit_params.skinningMatrixBuffer.size);
                 explicit_params.recomputedTimestampBuffer.offset = 0ull;
-                explicit_params.recomputedTimestampBuffer.size = core::roundUp<size_t>(params.jointCapacity*sizeof(recomputed_stamp_t),limits.minSSBOAlignment);
+                explicit_params.recomputedTimestampBuffer.size = hlsl::roundUp<size_t>(params.jointCapacity*sizeof(recomputed_stamp_t),limits.minSSBOAlignment);
                 explicit_params.recomputedTimestampBuffer.buffer = createAndAllocateSkinningBuffer(explicit_params.recomputedTimestampBuffer.size);
                 explicit_params.inverseBindPoseOffsetBuffer.offset = 0ull;
-                explicit_params.inverseBindPoseOffsetBuffer.size = core::roundUp<size_t>(params.jointCapacity*sizeof(inverse_bind_pose_offset_t),limits.minSSBOAlignment);
+                explicit_params.inverseBindPoseOffsetBuffer.size = hlsl::roundUp<size_t>(params.jointCapacity*sizeof(inverse_bind_pose_offset_t),limits.minSSBOAlignment);
                 explicit_params.inverseBindPoseOffsetBuffer.buffer = createAndAllocateSkinningBuffer(explicit_params.inverseBindPoseOffsetBuffer.size);
             }
             explicit_params.inverseBindPosePool = video::CPropertyPool<core::allocator,inverse_bind_pose_t>::create(params.device,params.inverseBindPoseCapacity);
@@ -62,10 +62,10 @@ class CSkinInstanceCache final : public ISkinInstanceCache
                 return nullptr;
             
             size_t jointCapacity = invalid_instance;
-            jointCapacity = core::min(params.skinningMatrixBuffer.size/sizeof(skinning_matrix_t),jointCapacity);
-            jointCapacity = core::min(params.jointNodeBuffer.size/sizeof(joint_t),jointCapacity);
-            jointCapacity = core::min(params.recomputedTimestampBuffer.size/sizeof(recomputed_stamp_t),jointCapacity);
-            jointCapacity = core::min(params.inverseBindPoseOffsetBuffer.size/sizeof(recomputed_stamp_t),jointCapacity);
+            jointCapacity = hlsl::min(params.skinningMatrixBuffer.size/sizeof(skinning_matrix_t),jointCapacity);
+            jointCapacity = hlsl::min(params.jointNodeBuffer.size/sizeof(joint_t),jointCapacity);
+            jointCapacity = hlsl::min(params.recomputedTimestampBuffer.size/sizeof(recomputed_stamp_t),jointCapacity);
+            jointCapacity = hlsl::min(params.inverseBindPoseOffsetBuffer.size/sizeof(recomputed_stamp_t),jointCapacity);
             if (jointCapacity==0u)
                 return nullptr;
 
@@ -166,10 +166,10 @@ class CSkinInstanceCache final : public ISkinInstanceCache
         ~CSkinInstanceCache()
         {
             size_t jointCapacity = invalid_instance;
-            jointCapacity = core::min(m_skinningMatrixBlock.size/sizeof(skinning_matrix_t),jointCapacity);
-            jointCapacity = core::min(m_jointNodeBlock.size/sizeof(joint_t),jointCapacity);
-            jointCapacity = core::min(m_recomputedTimestampBlock.size/sizeof(recomputed_stamp_t),jointCapacity);
-            jointCapacity = core::min(m_inverseBindPoseOffsetBlock.size/sizeof(recomputed_stamp_t),jointCapacity);
+            jointCapacity = hlsl::min(m_skinningMatrixBlock.size/sizeof(skinning_matrix_t),jointCapacity);
+            jointCapacity = hlsl::min(m_jointNodeBlock.size/sizeof(joint_t),jointCapacity);
+            jointCapacity = hlsl::min(m_recomputedTimestampBlock.size/sizeof(recomputed_stamp_t),jointCapacity);
+            jointCapacity = hlsl::min(m_inverseBindPoseOffsetBlock.size/sizeof(recomputed_stamp_t),jointCapacity);
             std::allocator_traits<allocator<uint8_t>>::deallocate(
                 m_alloc,reinterpret_cast<uint8_t*>(m_skinAllocatorReserved),computeReservedSize(jointCapacity,m_skinAllocator.min_size())
             );

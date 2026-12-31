@@ -13,6 +13,7 @@
 
 #include "nbl/system/ISystem.h"
 #include "nbl/system/IFile.h"
+#include "nbl/builtin/hlsl/shapes/triangle.hlsl"
 
 using namespace nbl;
 using namespace nbl::asset;
@@ -76,8 +77,8 @@ void CSTLMeshFileLoader::initialize()
 
 			SVertexInputParams mbInputParams;
 			const auto stride = positionFormatByteSize + colorFormatByteSize + normalFormatByteSize;
-			mbInputParams.enabledBindingFlags |= core::createBitmask({ 0 });
-			mbInputParams.enabledAttribFlags |= core::createBitmask({ POSITION_ATTRIBUTE, NORMAL_ATTRIBUTE, withColorAttribute ? COLOR_ATTRIBUTE : 0 });
+			mbInputParams.enabledBindingFlags |= hlsl::createBitmask({ 0 });
+			mbInputParams.enabledAttribFlags |= hlsl::createBitmask({ POSITION_ATTRIBUTE, NORMAL_ATTRIBUTE, withColorAttribute ? COLOR_ATTRIBUTE : 0 });
 			mbInputParams.bindings[0] = { stride, EVIR_PER_VERTEX };
 
 			mbInputParams.attributes[POSITION_ATTRIBUTE].format = EF_R32G32B32_SFLOAT;
@@ -153,7 +154,7 @@ SAssetBundle CSTLMeshFileLoader::loadAsset(system::IFile* _file, const IAssetLoa
 	if (getNextToken(&context, token) != "solid")
 		binary = hasColor = true;
 
-	core::vector<core::vectorSIMDf> positions, normals;
+	core::vector<hlsl::float32_t4> positions, normals;
 	core::vector<uint32_t> colors;
 	if (binary)
 	{
@@ -197,11 +198,11 @@ SAssetBundle CSTLMeshFileLoader::loadAsset(system::IFile* _file, const IAssetLoa
 		}
 
 		{
-			core::vectorSIMDf n;
+			hlsl::float32_t4 n = hlsl::float32_t4(0.f);
 			getNextVector(&context, n, binary);
 			if(_params.loaderFlags & E_LOADER_PARAMETER_FLAGS::ELPF_RIGHT_HANDED_MESHES)
 				performActionBasedOnOrientationSystem<float>(n.x, [](float& varToFlip) {varToFlip = -varToFlip;});
-			normals.push_back(core::normalize(n));
+			normals.push_back(hlsl::normalize(n));
 		}
 
 		if (!binary)
@@ -211,7 +212,7 @@ SAssetBundle CSTLMeshFileLoader::loadAsset(system::IFile* _file, const IAssetLoa
 		}
 
 		{
-			core::vectorSIMDf p[3];
+			hlsl::float32_t4 p[3] = {};
 			for (uint32_t i = 0u; i < 3u; ++i)
 			{
 				if (!binary)
@@ -254,14 +255,10 @@ SAssetBundle CSTLMeshFileLoader::loadAsset(system::IFile* _file, const IAssetLoa
 			colors.clear();
 		}
 
-		if ((normals.back() == core::vectorSIMDf()).all())
+		if (hlsl::all(normals.back() == hlsl::float32_t4(0.f)))
 		{
-			normals.back().set(
-				core::plane3dSIMDf(
-					*(positions.rbegin() + 2),
-					*(positions.rbegin() + 1),
-					*(positions.rbegin() + 0)).getNormal()
-			);
+			const auto vertex = positions.rbegin();
+			normals.back() = hlsl::float32_t4(hlsl::shapes::util::triangleNormal(hlsl::float32_t3(vertex[2]), hlsl::float32_t3(vertex[1]), hlsl::float32_t3(vertex[0])), 0.f);
 		}
 	} // end while (_file->getPos() < filesize)
 
@@ -339,7 +336,7 @@ bool CSTLMeshFileLoader::isALoadableFileFormat(system::IFile* _file, const syste
 }
 
 //! Read 3d vector of floats
-void CSTLMeshFileLoader::getNextVector(SContext* context, core::vectorSIMDf& vec, bool binary) const
+void CSTLMeshFileLoader::getNextVector(SContext* context, hlsl::float32_t4& vec, bool binary) const
 {
 	if (binary)
 	{

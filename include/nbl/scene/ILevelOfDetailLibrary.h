@@ -6,6 +6,7 @@
 
 #include "nbl/video/ILogicalDevice.h"
 #include "nbl/video/utilities/IDrawIndirectAllocator.h"
+#include "nbl/builtin/hlsl/cpp_compat/intrinsics.hlsl"
 
 namespace nbl::scene
 {
@@ -26,11 +27,11 @@ class ILevelOfDetailLibrary : public virtual core::IReferenceCounted
 				return distanceSqAtReferenceFoV<other.distanceSqAtReferenceFoV;
 			}
 
-			static inline float getFoVDilationFactor(const core::matrix4SIMD& proj)
+			static inline float getFoVDilationFactor(const hlsl::float32_t4x4& proj)
 			{
-				if (proj.rows[3].w!=0.f)
-					return core::nan<float>();
-				return abs(proj.rows[0].x*proj.rows[1].y-proj.rows[0].y*proj.rows[1].x)/dot(proj.rows[3],proj.rows[3]).x;
+				if (proj[3].w!=0.f)
+					return hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
+				return abs(proj[0].x*proj[1].y-proj[0].y*proj[1].x)/hlsl::dot(proj[3],proj[3]);
 			}
 		};
 		template<typename InfoType, template<class...> class container=core::vector>
@@ -74,10 +75,10 @@ class ILevelOfDetailLibrary : public virtual core::IReferenceCounted
 				std::fill_n(aabbMin,3u,FLT_MAX);
 				std::fill_n(aabbMax,3u,-FLT_MAX);
 			}
-			LoDTableInfo(const uint32_t lodLevelCount, const core::aabbox3df& aabb) : levelCount(lodLevelCount)
+			LoDTableInfo(const uint32_t lodLevelCount, const hlsl::shapes::AABB<3,hlsl::float32_t>& aabb) : levelCount(lodLevelCount)
 			{
-				std::copy_n(&aabb.MinEdge.X,3u,aabbMin);
-				std::copy_n(&aabb.MaxEdge.X,3u,aabbMax);
+				std::copy_n(&aabb.minVx.x,3u,aabbMin);
+				std::copy_n(&aabb.maxVx.x,3u,aabbMax);
 			}
 
 			static inline uint32_t getSizeInAlignmentUnits(uint32_t levelCount)
@@ -105,7 +106,7 @@ class ILevelOfDetailLibrary : public virtual core::IReferenceCounted
 				DrawcallInfo() : aabb(), drawcallDWORDOffset(video::IDrawIndirectAllocator::invalid_draw_range_begin) {}
 				DrawcallInfo(const uint32_t _drawcallDWORDOffset)
 					: aabb(), drawcallDWORDOffset(_drawcallDWORDOffset) {}
-				DrawcallInfo(const uint32_t _drawcallDWORDOffset, const core::aabbox3df& _aabb)
+				DrawcallInfo(const uint32_t _drawcallDWORDOffset, const hlsl::shapes::AABB<3,hlsl::float32_t>& _aabb)
 					: aabb(_aabb), drawcallDWORDOffset(_drawcallDWORDOffset) {}
 
 			private:
@@ -270,7 +271,7 @@ class ILevelOfDetailLibrary : public virtual core::IReferenceCounted
 		}
         static inline size_t computeTableReservedSize(const uint64_t tableBufferSize)
         {
-			return core::roundUp(AddressAllocator::reserved_size(1u,maxTableCapacity(tableBufferSize),1u),_NBL_SIMD_ALIGNMENT);
+			return hlsl::roundUp(AddressAllocator::reserved_size(1u,maxTableCapacity(tableBufferSize),1u),_NBL_SIMD_ALIGNMENT);
         }
 
 

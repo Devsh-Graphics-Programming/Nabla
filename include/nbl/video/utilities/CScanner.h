@@ -202,7 +202,7 @@ class CScanner final : public core::IReferenceCounted
 				uint32_t uint_count = 1u; // workgroup enumerator
 				uint_count += temporaryStorageOffset[MaxScanLevels/2u-1u]; // last scratch offset
 				uint_count += lastElement[topLevel]+1u; // and its size
-				return core::roundUp<uint32_t>(uint_count*sizeof(uint32_t),ssboAlignment);
+				return hlsl::roundUp<uint32_t>(uint_count*sizeof(uint32_t),ssboAlignment);
 			}
 		};
                 // the default scheduler we provide works as described above in the big documentation block
@@ -260,11 +260,11 @@ class CScanner final : public core::IReferenceCounted
 		};
 
 		//
-		CScanner(core::smart_refctd_ptr<ILogicalDevice>&& device) : CScanner(std::move(device),core::roundDownToPoT(device->getPhysicalDevice()->getLimits().maxOptimallyResidentWorkgroupInvocations)) {}
+		CScanner(core::smart_refctd_ptr<ILogicalDevice>&& device) : CScanner(std::move(device),hlsl::roundDownToPoT(device->getPhysicalDevice()->getLimits().maxOptimallyResidentWorkgroupInvocations)) {}
 		//
 		CScanner(core::smart_refctd_ptr<ILogicalDevice>&& device, const uint32_t workgroupSize) : m_device(std::move(device)), m_workgroupSize(workgroupSize)
 		{
-			assert(core::isPoT(m_workgroupSize));
+			assert(hlsl::isPoT(m_workgroupSize));
 
 			const asset::SPushConstantRange pc_range = { asset::IShader::ESS_COMPUTE,0u,sizeof(DefaultPushConstants) };
 			const IGPUDescriptorSetLayout::SBinding bindings[2] = {

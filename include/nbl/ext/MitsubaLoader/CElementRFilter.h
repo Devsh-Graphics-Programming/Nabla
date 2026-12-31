@@ -130,7 +130,7 @@ class CElementRFilter final : public IElement
 			LanczosSinc			lanczos;
 		};
 		float kappa = 0.f;
-		float Emin = core::nan<float>();
+		float Emin = hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
 };
 
 

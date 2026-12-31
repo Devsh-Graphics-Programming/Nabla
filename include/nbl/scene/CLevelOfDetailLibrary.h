@@ -119,7 +119,7 @@ class CLevelOfDetailLibrary : public ILevelOfDetailLibrary
 		}
 		static inline size_t computeReservedSize(const uint64_t tableBufferSize, const uint64_t lodBufferSize)
 		{
-			return computeTableReservedSize(tableBufferSize)+core::roundUp(AddressAllocator::reserved_size(1u,maxInfoCapacity(lodBufferSize),1u),_NBL_SIMD_ALIGNMENT);
+			return computeTableReservedSize(tableBufferSize)+hlsl::roundUp(AddressAllocator::reserved_size(1u,maxInfoCapacity(lodBufferSize),1u),_NBL_SIMD_ALIGNMENT);
 		}
 
 		allocator<uint8_t> m_alloc;

@@ -239,7 +239,7 @@ std::unique_ptr<CVulkanPhysicalDevice> CVulkanPhysicalDevice::create(core::smart
 
         /* TODO Verify
         constexpr uint32_t MaxRoadmap2022PerStageResources = 200u;
-        const uint32_t MaxResources = core::min(MaxRoadmap2022PerStageResources,
+        const uint32_t MaxResources = hlsl::min(MaxRoadmap2022PerStageResources,
             properties.limits.maxPerStageDescriptorUBOs+properties.limits.maxPerStageDescriptorSSBOs+
             properties.limits.maxPerStageDescriptorImages+properties.limits.maxPerStageDescriptorStorageImages+
             properties.limits.maxPerStageDescriptorInputAttachments+properties.limits.maxColorAttachments
@@ -696,7 +696,7 @@ std::unique_ptr<CVulkanPhysicalDevice> CVulkanPhysicalDevice::create(core::smart
             
         properties.limits.dispatchBase = true;
         properties.limits.allowCommandBufferQueryCopies = true; // TODO: REDO WE NOW SUPPORT PERF QUERIES always true in vk for all query types instead of PerformanceQuery which we don't support at the moment (have VkPhysicalDevicePerformanceQueryPropertiesKHR::allowCommandBufferQueryCopies in mind)
-        properties.limits.maxOptimallyResidentWorkgroupInvocations = core::min(core::roundDownToPoT(properties.limits.maxComputeWorkGroupInvocations),512u);
+        properties.limits.maxOptimallyResidentWorkgroupInvocations = hlsl::min(hlsl::roundDownToPoT(properties.limits.maxComputeWorkGroupInvocations),static_cast<uint16_t>(512));
             
         auto invocationsPerComputeUnit = getMaxInvocationsPerComputeUnitsFromDriverID(properties.driverID);
         if(isExtensionSupported(VK_NV_SHADER_SM_BUILTINS_EXTENSION_NAME))

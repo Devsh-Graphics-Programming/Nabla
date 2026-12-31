@@ -403,7 +403,7 @@ public:
 				{
 					for (uint32_t i = 0; i < intersectionPoints.size(); i++)
 					{
-						if (nbl::core::isnan(intersectionPoints[i]))
+						if (nbl::hlsl::isnan(intersectionPoints[i]))
 							continue;
 						auto point = segment.originalBezier->evaluate(intersectionPoints[i]);
 						auto min = point - 0.3;
@@ -418,7 +418,7 @@ public:
 
 				for (uint32_t i = 0; i < intersectionPoints.size(); i++)
 				{
-					if (nbl::core::isnan(intersectionPoints[i]))
+					if (nbl::hlsl::isnan(intersectionPoints[i]))
 						continue;
 					intersections.push(segment.originalBezier->evaluate(intersectionPoints[i])[MajorIdx]);
 				}
@@ -521,7 +521,7 @@ public:
 							const Segment& item = activeCandidates[i];
 							auto curveMinEnd = intersectOrtho(*item.originalBezier, newMajor, MajorIdx);
 							auto splitCurveMin = *item.originalBezier;
-							splitCurveMin.splitCurveFromMinToMax(item.t_start, nbl::core::isnan(curveMinEnd) ? 1.0 : curveMinEnd);
+							splitCurveMin.splitCurveFromMinToMax(item.t_start, nbl::hlsl::isnan(curveMinEnd) ? 1.0 : curveMinEnd);
 
 							drawDebugBezier(splitCurveMin, (i == candidatesSize - 1) ? float32_t4(0.0, 0.0, 1.0, 1.0) : float32_t4(1.0, 0.0, 0.0, 1.0));
 							if (i == candidatesSize - 1)
@@ -547,9 +547,9 @@ public:
 						auto curveMaxEnd = intersectOrtho(*right.originalBezier, newMajor, MajorIdx);
 
 						auto splitCurveMin = *left.originalBezier;
-						splitCurveMin.splitFromMinToMax(left.t_start, nbl::core::isnan(curveMinEnd) ? 1.0 : curveMinEnd);
+						splitCurveMin.splitFromMinToMax(left.t_start, nbl::hlsl::isnan(curveMinEnd) ? 1.0 : curveMinEnd);
 						auto splitCurveMax = *right.originalBezier;
-						splitCurveMax.splitFromMinToMax(right.t_start, nbl::core::isnan(curveMaxEnd) ? 1.0 : curveMaxEnd);
+						splitCurveMax.splitFromMinToMax(right.t_start, nbl::hlsl::isnan(curveMaxEnd) ? 1.0 : curveMaxEnd);
 
 						assert(splitCurveMin.evaluate(0.0)[MajorIdx] <= splitCurveMin.evaluate(1.0)[MajorIdx]);
 						assert(splitCurveMax.evaluate(0.0)[MajorIdx] <= splitCurveMax.evaluate(1.0)[MajorIdx]);
@@ -664,7 +664,7 @@ private:
 		float_t2 roots = nbl::hlsl::math::equations::Quadratic<float_t>::construct(A, B, C).computeRoots();
 		if (roots.x >= 0.0 && roots.x <= 1.0) return roots.x;
 		if (roots.y >= 0.0 && roots.y <= 1.0) return roots.y;
-		return nbl::core::nan<float_t>();
+		return nbl::hlsl::bit_cast<float_t>(nbl::hlsl::numeric_limits<float_t>::quiet_NaN);
 	}
 
 	// returns two possible values of t in the lhs curve where the curves intersect
@@ -677,7 +677,7 @@ private:
 		using nbl::hlsl::math::equations::Quadratic;
 		constexpr float_t QUARTIC_THRESHHOLD = 1e-10;
 	
-		std::array<float_t, 4> t = { nbl::core::nan<float_t>(), nbl::core::nan<float_t>(), nbl::core::nan<float_t>(), nbl::core::nan<float_t>() }; // only two candidates in range, ever
+		std::array<float_t, 4> t = { nbl::hlsl::bit_cast<float_t>(nbl::hlsl::numeric_limits<float_t>::quiet_NaN), nbl::hlsl::bit_cast<float_t>(nbl::hlsl::numeric_limits<float_t>::quiet_NaN), nbl::hlsl::bit_cast<float_t>(nbl::hlsl::numeric_limits<float_t>::quiet_NaN), nbl::hlsl::bit_cast<float_t>(nbl::hlsl::numeric_limits<float_t>::quiet_NaN) }; // only two candidates in range, ever
 	
 		const float_t quadCoeffMag = std::max(std::abs(quarticEquation.d), std::abs(quarticEquation.e));
 		const float_t cubCoeffMag = std::max(std::abs(quarticEquation.c), quadCoeffMag);
@@ -700,7 +700,7 @@ private:
 		}
 	
 		// TODO: why did we do this?
-		// if (t[0] == t[1] || nbl::core::isnan(t[0]) || nbl::core::isnan(t[1]))
+		// if (t[0] == t[1] || nbl::hlsl::isnan(t[0]) || nbl::hlsl::isnan(t[1]))
 		//	t[0] = (t[0] != 0.0) ? 0.0 : 1.0;
 	
 		return t;
@@ -744,7 +744,7 @@ private:
 		for (uint32_t i = 0; i < searchTSize; i++)
 		{
 			float_t t = searchT[i];
-			if (t < 0.0 || t > 1.0 || nbl::core::isnan(t))
+			if (t < 0.0 || t > 1.0 || nbl::hlsl::isnan(t))
 				continue;
 			float64_t2 value = bezier.evaluate(t);
 			min = float64_t2(std::min(min.x, value.x), std::min(min.y, value.y));
@@ -761,12 +761,12 @@ private:
 			p1 = segment.originalBezier->P1[MajorIdx], 
 			p2 = segment.originalBezier->P2[MajorIdx];
 		//assert(p0 <= p1 && p1 <= p2); (PRECISION ISSUES ARISE ONCE MORE)
-		return abs(p1 - p0) <= nbl::core::exp2(-24.0) && abs(p2 - p0) <= nbl::hlsl::exp(-24.0f);
+		return abs(p1 - p0) <= nbl::hlsl::exp2(-24.0) && abs(p2 - p0) <= nbl::hlsl::exp(-24.0f);
 	}
 
 	std::array<float_t, 2> intersectSegments(const Segment& lhs, const Segment& rhs)
 	{
-		std::array<float_t, 2> result = { nbl::core::nan<float_t>(), nbl::core::nan<float_t>() };
+		std::array<float_t, 2> result = { nbl::hlsl::bit_cast<float_t>(nbl::hlsl::numeric_limits<float_t>::quiet_NaN), nbl::hlsl::bit_cast<float_t>(nbl::hlsl::numeric_limits<float_t>::quiet_NaN) };
 		int resultIdx = 0;
 
 		// Use line intersections if one or both of the beziers are linear (a = 0)
@@ -845,7 +845,7 @@ private:
 			for (uint32_t i = 0; i < intersections.size(); i++)
 			{
 				auto t = intersections[i];
-				if (nbl::core::isnan(t) || rhs.t_start >= t || t >= rhs.t_end)
+				if (nbl::hlsl::isnan(t) || rhs.t_start >= t || t >= rhs.t_end)
 					continue;
 
 				auto intersection = otherBezier.evaluate(t);

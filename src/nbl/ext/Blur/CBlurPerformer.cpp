@@ -349,7 +349,7 @@ constexpr uint32_t CBlurPerformer::s_MAX_OUTPUT_SIZE_XY;
 constexpr uint32_t CBlurPerformer::s_MIN_DS_FACTOR;
 constexpr uint32_t CBlurPerformer::s_MAX_DS_FACTOR;
 
-CBlurPerformer* CBlurPerformer::instantiate(video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, float _radius, core::vector2d<uint32_t> _dsFactor, uint32_t _passesPerAxis, asset::E_FORMAT _outputColorFmt, video::IGPUBuffer* uboBuffer, const size_t& uboDataStaticOffset)
+CBlurPerformer* CBlurPerformer::instantiate(video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, float _radius, hlsl::uint32_t2 _dsFactor, uint32_t _passesPerAxis, asset::E_FORMAT _outputColorFmt, video::IGPUBuffer* uboBuffer, const size_t& uboDataStaticOffset)
 {
     assert(_outputColorFmt == asset::EF_R16G16B16A16_SFLOAT || _outputColorFmt == asset::EF_E5B9G9R9_UFLOAT_PACK32);
 
@@ -363,7 +363,7 @@ core::smart_refctd_ptr<video::ITexture> CBlurPerformer::createOutputTexture(vide
 {
     prepareForBlur(_inputTex->getSize(), false);
 
-    return m_driver->createGPUTexture(video::ITexture::ETT_2D, &m_outSize.X, 1, m_outputColorFormat);
+    return m_driver->createGPUTexture(video::ITexture::ETT_2D, &m_outSize.x, 1, m_outputColorFormat);
 }
 
 #define PROFILE_BLUR_PERFORMER
@@ -380,7 +380,7 @@ void CBlurPerformer::blurTexture(video::ITexture* _inputTex, video::ITexture* _o
 
     {
     const uint32_t* sz = _outputTex->getSize();
-    assert(sz[0] >= m_outSize.X && sz[1] >= m_outSize.Y &&
+    assert(sz[0] >= m_outSize.x && sz[1] >= m_outSize.y &&
         _outputTex->getColorFormat() == m_outputColorFormat &&
         _outputTex->getTextureType() == video::ITexture::ETT_2D
     );
@@ -405,11 +405,11 @@ void CBlurPerformer::blurTexture(video::ITexture* _inputTex, video::ITexture* _o
     bindUBO(E_UBO_BINDING);
 
     video::COpenGLExtensionHandler::extGlUseProgram(m_blurGeneralCs[0]);
-    video::COpenGLExtensionHandler::extGlDispatchCompute(1u, m_outSize.Y, 1u);
+    video::COpenGLExtensionHandler::extGlDispatchCompute(1u, m_outSize.y, 1u);
     video::COpenGLExtensionHandler::extGlMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 
     video::COpenGLExtensionHandler::extGlUseProgram(m_blurGeneralCs[1]);
-    video::COpenGLExtensionHandler::extGlDispatchCompute(1u, m_outSize.X, 1u);
+    video::COpenGLExtensionHandler::extGlDispatchCompute(1u, m_outSize.x, 1u);
     video::COpenGLExtensionHandler::extGlMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT);
 
     video::COpenGLExtensionHandler::extGlUseProgram(prevProgram);
@@ -425,15 +425,15 @@ void CBlurPerformer::blurTexture(video::ITexture* _inputTex, video::ITexture* _o
 
 void CBlurPerformer::prepareForBlur(const uint32_t* _inputSize, bool _createGpuStuff)
 {
-    core::vector2d<uint32_t> outSz = core::vector2d<uint32_t>(_inputSize[0], _inputSize[1]) / m_dsFactor;
-    if ((_createGpuStuff && m_blurGeneralCs[0]) || (!_createGpuStuff && m_outSize != core::vector2d<uint32_t>(0u, 0u))) // already initialized
+    hlsl::uint32_t2 outSz = hlsl::uint32_t2(_inputSize[0], _inputSize[1]) / m_dsFactor;
+    if ((_createGpuStuff && m_blurGeneralCs[0]) || (!_createGpuStuff && hlsl::any(m_outSize != hlsl::uint32_t2(0u, 0u)))) // already initialized
     {
-        assert(outSz == m_outSize); // once initialized and output size is established, other output sizes are not allowed so that we don't have to recompile shaders
+        assert(hlsl::all(outSz == m_outSize)); // once initialized and output size is established, other output sizes are not allowed so that we don't have to recompile shaders
         return;
     }
 
     m_outSize = outSz;
-    assert(m_outSize.X <= s_MAX_OUTPUT_SIZE_XY || m_outSize.Y <= s_MAX_OUTPUT_SIZE_XY);
+    assert(m_outSize.x <= s_MAX_OUTPUT_SIZE_XY || m_outSize.y <= s_MAX_OUTPUT_SIZE_XY);
 
     if (!_createGpuStuff)
         return;
@@ -453,7 +453,7 @@ void CBlurPerformer::prepareForBlur(const uint32_t* _inputSize, bool _createGpuS
     reqs.mappingCapability = video::IDeviceMemoryAllocation::EMCF_CANNOT_MAP;
     reqs.prefersDedicatedAllocation = true;
     reqs.requiresDedicatedAllocation = true;
-    reqs.vulkanReqs.size = 2 * m_outSize.X * m_outSize.Y * sizeof(uint32_t);
+    reqs.vulkanReqs.size = 2 * m_outSize.x * m_outSize.y * sizeof(uint32_t);
 
     m_samplesSsbo = m_driver->createGPUBufferOnDedMem(reqs);
 }
@@ -473,33 +473,33 @@ CBlurPerformer::~CBlurPerformer()
     deleteShaders();
 }
 
-static std::string genDownsampling(char* _buf, const core::vector2d<uint32_t>& _dsf)
+static std::string genDownsampling(char* _buf, const hlsl::uint32_t2& _dsf)
 {
     const char fmt[] = "textureOffset(in_tex, coords, ivec2(%d, %d)) %s\n";
 
     std::string res;
-    for (int32_t dsx = 1; dsx <= (int32_t)_dsf.X / 2; dsx += 2)
+    for (int32_t dsx = 1; dsx <= (int32_t)_dsf.x / 2; dsx += 2)
     {
         sprintf(_buf, fmt, dsx, 0, "+");
         res += _buf;
     }
-    for (int32_t dsx = -1; dsx >= -(int32_t)_dsf.X / 2; dsx -= 2)
+    for (int32_t dsx = -1; dsx >= -(int32_t)_dsf.x / 2; dsx -= 2)
     {
         sprintf(_buf, fmt, dsx, 0, "+");
         res += _buf;
     }
-    for (int32_t dsy = 1; dsy <= (int32_t)_dsf.Y / 2; dsy += 2)
+    for (int32_t dsy = 1; dsy <= (int32_t)_dsf.y / 2; dsy += 2)
     {
         sprintf(_buf, fmt, 0, dsy, "+");
         res += _buf;
     }
-    for (int32_t dsy = -1; dsy >= -(int32_t)_dsf.Y / 2; dsy -= 2)
+    for (int32_t dsy = -1; dsy >= -(int32_t)_dsf.y / 2; dsy -= 2)
     {
-        sprintf(_buf, fmt, 0, dsy, (dsy - 2 < -(int32_t)_dsf.Y / 2) ? "" : "+");
+        sprintf(_buf, fmt, 0, dsy, (dsy - 2 < -(int32_t)_dsf.y / 2) ? "" : "+");
         res += _buf;
     }
 
-    sprintf(_buf, CS_DOWNSAMPLING, (_dsf.X == 1u && _dsf.Y == 1u) ? "" : "+", res.c_str(), (uint32_t)nbl::core::alignUp(_dsf.X/2u, 2u) + (uint32_t)nbl::core::alignUp(_dsf.Y/2u, 2u) + 1u);
+    sprintf(_buf, CS_DOWNSAMPLING, (_dsf.x == 1u && _dsf.y == 1u) ? "" : "+", res.c_str(), (uint32_t)nbl::core::alignUp(_dsf.x/2u, 2u) + (uint32_t)nbl::core::alignUp(_dsf.y/2u, 2u) + 1u);
     return _buf;
 }
 static std::string genMainBlurLoop(char* _buf, uint32_t _passes, uint32_t _simThrNum)
@@ -534,7 +534,7 @@ static std::string genMainBlurLoop(char* _buf, uint32_t _passes, uint32_t _simTh
 
     return res;
 }
-bool CBlurPerformer::genBlurPassCs(char* _out, video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, size_t _bufSize, uint32_t _axisSize, const core::vector2d<uint32_t>& _outTexSize, uint32_t _passes, const core::vector2d<uint32_t>& _dsf, asset::E_FORMAT _colorFmt, int _finalPass)
+bool CBlurPerformer::genBlurPassCs(char* _out, video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, size_t _bufSize, uint32_t _axisSize, const hlsl::uint32_t2& _outTexSize, uint32_t _passes, const hlsl::uint32_t2& _dsf, asset::E_FORMAT _colorFmt, int _finalPass)
 {
     std::string scan_warp =
         _inclhandler->getIncludeStandard("nbl/builtin/glsl/scan/reduce_and_scan_enables.glsl") +
@@ -593,8 +593,8 @@ bool CBlurPerformer::genBlurPassCs(char* _out, video::IVideoDriver* _driver, con
         scan_warp.c_str(),
         pot,
         _axisSize,
-        _outTexSize.X,
-        _outTexSize.Y,
+        _outTexSize.x,
+        _outTexSize.y,
         std::min(_axisSize, s_MAX_WORK_GROUP_SIZE),
         SIM_THREADS_NUM,
         _passes,
@@ -680,7 +680,7 @@ void CBlurPerformer::updateUBO()
     updateUBO(mem);
 }
 
-auto CBlurPerformer::makeShaders(video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, const core::vector2d<uint32_t>& _outSize, const core::vector2d<uint32_t>& _dsf, uint32_t _passesPerAxis, asset::E_FORMAT _colorFmt) -> tuple2xu32
+auto CBlurPerformer::makeShaders(video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, const hlsl::uint32_t2& _outSize, const hlsl::uint32_t2& _dsf, uint32_t _passesPerAxis, asset::E_FORMAT _colorFmt) -> tuple2xu32
 {
     uint32_t blurx{}, blury{};
 
@@ -694,12 +694,12 @@ auto CBlurPerformer::makeShaders(video::IVideoDriver* _driver, const asset::IInc
         return tuple2xu32(0u, 0u);
     };
 
-    if (!genBlurPassCs(src, _driver, _inclhandler, bufSize, _outSize.X, _outSize, _passesPerAxis, _dsf, _colorFmt, 0))
+    if (!genBlurPassCs(src, _driver, _inclhandler, bufSize, _outSize.x, _outSize, _passesPerAxis, _dsf, _colorFmt, 0))
         return doCleaning();
 
     blurx = createComputeShader(src);
 
-    if (!genBlurPassCs(src, _driver, _inclhandler, bufSize, _outSize.Y, _outSize, _passesPerAxis, _dsf, _colorFmt, 1))
+    if (!genBlurPassCs(src, _driver, _inclhandler, bufSize, _outSize.y, _outSize, _passesPerAxis, _dsf, _colorFmt, 1))
         return doCleaning();
     blury = createComputeShader(src);
 

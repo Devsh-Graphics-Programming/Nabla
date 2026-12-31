@@ -55,7 +55,7 @@ public:
 	struct DispatchData
 	{
 		nbl_glsl_depthPyramid_PushConstantsData pcData;
-		core::vector2d<uint32_t> globalWorkGroupSize;
+		hlsl::uint32_t2 globalWorkGroupSize = hlsl::uint32_t2(0u);
 	};
 
 	// inputDepthImageView - input texture
@@ -93,14 +93,14 @@ private:
 	{
 		VkExtent3D lvl0MipExtent;
 
-		lvl0MipExtent.width = core::roundUpToPoT(sourceImageExtent.width);
-		lvl0MipExtent.height = core::roundUpToPoT(sourceImageExtent.height);
+		lvl0MipExtent.width = hlsl::roundUpToPoT(sourceImageExtent.width);
+		lvl0MipExtent.height = hlsl::roundUpToPoT(sourceImageExtent.height);
 
 		if (!roundUpToPoTWithPadding)
 		{
-			if (!core::isPoT(sourceImageExtent.width))
+			if (!hlsl::isPoT(sourceImageExtent.width))
 				lvl0MipExtent.width >>= 1u;
-			if (!core::isPoT(sourceImageExtent.height))
+			if (!hlsl::isPoT(sourceImageExtent.height))
 				lvl0MipExtent.height >>= 1u;
 		}
 

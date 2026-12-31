@@ -896,7 +896,7 @@ std::string genEncodeFuncU64(const std::string& _fmtName, std::vector<std::strin
 
 std::string genRuntimeConvertFunc(const std::vector<std::string>& _fmts)
 {
-    std::string code = "inline void convertColor(ECOLOR_FORMAT _sfmt, ECOLOR_FORMAT _dfmt, const void* _srcPix[4], void* _dstPix, uint64_t _scale, size_t _pixCnt, core::vector3d<uint32_t>& _imgSize)\n{";
+    std::string code = "inline void convertColor(ECOLOR_FORMAT _sfmt, ECOLOR_FORMAT _dfmt, const void* _srcPix[4], void* _dstPix, uint64_t _scale, size_t _pixCnt, hlsl::uint32_t3& _imgSize)\n{";
     code += "\tswitch (_sfmt)\n\t{\n";
     for (const std::string& fmt : _fmts)
     {
@@ -912,7 +912,7 @@ std::string gen_convertColor_RTimpl(const std::vector<std::string>& _fmts)
     std::string code =
         "namespace impl {\n"
         "template<ECOLOR_FORMAT sF>\n"
-        "inline void convertColor_RTimpl(ECOLOR_FORMAT _dfmt, const void* _srcPix[4], void* _dstPix, uint64_t _scale, size_t _pixCnt, core::vector3d<uint32_t>& _imgSize)\n{";
+        "inline void convertColor_RTimpl(ECOLOR_FORMAT _dfmt, const void* _srcPix[4], void* _dstPix, uint64_t _scale, size_t _pixCnt, hlsl::uint32_t3& _imgSize)\n{";
     code += "\tswitch (_dfmt)\n\t{\n";
     for (const std::string& fmt : _fmts)
     {

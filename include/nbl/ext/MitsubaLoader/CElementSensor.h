@@ -37,9 +37,9 @@ class CElementSensor final : public IElement
 		{
 			hlsl::float32_t3 up = hlsl::float32_t3(0,1,0);
 			hlsl::float32_t4 clipPlanes[MaxClipPlanes] = {};
-			float moveSpeed = core::nan<float>();
-			float zoomSpeed = core::nan<float>();
-			float rotateSpeed = core::nan<float>();
+			float moveSpeed = hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
+			float zoomSpeed = hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
+			float rotateSpeed = hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
 			float shutterOpen = 0.f;
 			float shutterClose = 0.f;
 		};

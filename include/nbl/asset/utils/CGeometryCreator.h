@@ -8,8 +8,6 @@
 #include "nbl/core/declarations.h"
 
 #include "nbl/asset/utils/CPolygonGeometryManipulator.h"
-// legacy, needs to be removed
-#include "SColor.h"
 
 #include "nbl/asset/ICPUGeometryCollection.h"
 

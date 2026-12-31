@@ -1,12 +1,6 @@
 #ifndef _NBL_BUILTIN_HLSL_MATH_LINALG_BASIC_INCLUDED_
 #define _NBL_BUILTIN_HLSL_MATH_LINALG_BASIC_INCLUDED_
-// TODO: remove this header when deleting vectorSIMDf.hlsl
-#ifndef __HLSL_VERSION
-#include <nbl/core/math/glslFunctions.h>
-#include "vectorSIMD.h"
-#include <nbl/builtin/hlsl/type_traits.hlsl>
-#endif
-#include <nbl/builtin/hlsl/cpp_compat/intrinsics.hlsl>
+#include "nbl/builtin/hlsl/cpp_compat.hlsl"
 #include <nbl/builtin/hlsl/matrix_utils/matrix_traits.hlsl>
 #include <nbl/builtin/hlsl/macros.h>
 

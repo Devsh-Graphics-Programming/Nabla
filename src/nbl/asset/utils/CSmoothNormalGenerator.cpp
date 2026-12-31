@@ -49,7 +49,7 @@ CSmoothNormalGenerator::VertexHashMap CSmoothNormalGenerator::setupData(const as
 {
 	const size_t idxCount = polygon->getPrimitiveCount() * 3;
 
-	const auto cellCount = std::max<uint32_t>(core::roundUpToPoT<uint32_t>((idxCount + 31) >> 5), 4);
+	const auto cellCount = std::max<uint32_t>(hlsl::roundUpToPoT<uint32_t>((idxCount + 31) >> 5), 4);
 	VertexHashMap vertices(idxCount, std::min(16u * 1024u, cellCount), epsilon * 2.f);
 
 	for (uint32_t i = 0; i < idxCount; i += 3)

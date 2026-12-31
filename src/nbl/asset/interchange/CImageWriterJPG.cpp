@@ -128,7 +128,7 @@ static bool writeJPEGFile(system::IFile* file, system::ISystem* sys, const asset
 
 	bool grayscale = (convertedFormat == asset::EF_R8_SRGB);
 	
-	core::vector3d<uint32_t> dim = { convertedImageParams.extent.width, convertedImageParams.extent.height, convertedImageParams.extent.depth };
+	const hlsl::uint32_t2 dim = { convertedImageParams.extent.width, convertedImageParams.extent.height };
 	const auto rowByteSize = asset::getTexelOrBlockBytesize(convertedFormat) * convertedImage->getRegions().begin()->bufferRowLength;
 
 	struct jpeg_compress_struct cinfo;
@@ -137,8 +137,8 @@ static bool writeJPEGFile(system::IFile* file, system::ISystem* sys, const asset
 
 	jpeg_create_compress(&cinfo);
 	jpeg_file_dest(&cinfo, file, sys);
-	cinfo.image_width = dim.X;
-	cinfo.image_height = dim.Y;
+	cinfo.image_width = dim.x;
+	cinfo.image_height = dim.y;
 	cinfo.input_components = grayscale ? 1 : 3;
 	cinfo.in_color_space = grayscale ? JCS_GRAYSCALE : JCS_RGB;
 

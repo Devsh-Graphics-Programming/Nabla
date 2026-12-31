@@ -217,8 +217,8 @@ class CElementFilm final : public IElement
 		char outputFilePath[MaxPathLen+1] = {0};
 		char denoiserBloomFilePath[MaxPathLen+1] = {0};
 		int32_t cascadeCount = 1;
-		float cascadeLuminanceBase = core::nan<float>();
-		float cascadeLuminanceStart = core::nan<float>();
+		float cascadeLuminanceBase = hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
+		float cascadeLuminanceStart = hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
 		float denoiserBloomScale = 0.0f;
 		float denoiserBloomIntensity = 0.0f;
 		constexpr static inline size_t MaxTonemapperArgsLen = 128;

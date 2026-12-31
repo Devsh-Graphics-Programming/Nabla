@@ -94,7 +94,7 @@ namespace nbl::ext::cameras
     private:
         inline bool writePosition(const hlsl::float64_t3& position)
         {
-            if (m_pose.position == position)
+            if (hlsl::all(m_pose.position == position))
                 return false;
 
             m_pose.position = position;
@@ -104,7 +104,7 @@ namespace nbl::ext::cameras
         inline bool writeOrientation(const quaternion_t& orientation)
         {
             const auto normalized = hlsl::normalize(orientation);
-            if (m_pose.orientation.data == normalized.data)
+            if (hlsl::all(m_pose.orientation.data == normalized.data))
                 return false;
 
             m_pose.orientation = normalized;

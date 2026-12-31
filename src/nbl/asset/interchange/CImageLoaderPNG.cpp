@@ -270,7 +270,7 @@ asset::SAssetBundle CImageLoaderPng::loadAsset(system::IFile* _file, const asset
 	}
 
 	auto dimension = asset::getBlockDimensions(imgInfo.format);
-	assert(dimension.X == 1 && dimension.Y == 1 && dimension.Z == 1);
+	assert(dimension.x == 1 && dimension.y == 1 && dimension.z == 1);
 
     const uint32_t texelFormatBytesize = getTexelOrBlockBytesize(imgInfo.format);
 

@@ -316,18 +316,16 @@ public:
 		{
 			struct STextureOrConstant
 			{
-				void setConst(float f) { std::fill(constant, constant + 3, reinterpret_cast<uint32_t&>(f)); }
+				void setConst(float f) { std::fill(constant, constant + 3, hlsl::bit_cast<uint32_t>(f)); }
 				void setConst(const float* fv) { memcpy(constant, fv, sizeof(constant)); }
 				void setTexture(const VTID& _vtid, float _scale)
 				{
 					tex.vtid = _vtid;
-					core::uintBitsToFloat(tex.scale) = _scale;
+					tex.scale = hlsl::bit_cast<uint32_t>(_scale);
 				}
-				core::vector3df_SIMD getConst() const
+				hlsl::float32_t3 getConst() const
 				{
-					auto ret = core::vector3df_SIMD(reinterpret_cast<const float*>(constant));
-					ret.w = 0.f;
-					return ret;
+					return hlsl::bit_cast<hlsl::float32_t3>(constant);
 				}
 
 				union
@@ -402,14 +400,14 @@ public:
 	#include "nbl/nblpack.h"
 		struct STextureOrConstant
 		{
-			inline void setConst(core::vector3df_SIMD c) {}// { constant = core::rgb32f_to_rgb19e7(c.pointer); }
+			inline void setConst(hlsl::float32_t3 c) {}// { constant = core::rgb32f_to_rgb19e7(&c.x); }
 			inline void setPrefetchReg(uint32_t r) { prefetch = r; }
 
-			inline core::vector3df_SIMD getConst() const 
+			inline hlsl::float32_t3 getConst() const
 			{ 
 				return {};
 //				auto c = core::rgb19e7_to_rgb32f(constant);
-//				return core::vector3df_SIMD(c.x, c.y, c.z);
+//				return hlsl::float32_t3(c.x, c.y, c.z);
 			}
 
 			union
@@ -757,7 +755,7 @@ public:
 		uint32_t globalPrefetchRegCountFlags;
 		uint32_t paramTexPresence[instr_stream::SBSDFUnion::MAX_TEXTURES][2];
 		// always same value and the value
-		std::pair<bool, core::vector3df_SIMD> paramConstants[instr_stream::SBSDFUnion::MAX_TEXTURES];
+		std::pair<bool, hlsl::float32_t3> paramConstants[instr_stream::SBSDFUnion::MAX_TEXTURES];
 
 		core::unordered_set<instr_stream::E_OPCODE> opcodes;
 		core::unordered_set<instr_stream::E_NDF> NDFs;

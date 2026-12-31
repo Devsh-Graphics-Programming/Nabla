@@ -18,8 +18,8 @@ core::smart_refctd_ptr<asset::ICPUImageView> CIESProfile::createIESTexture(Execu
     if (height > texture_t::MaxTextureHeight)
         height = texture_t::MaxTextureHeight;
 
-    width = core::max(width, texture_t::MinTextureWidth);
-    height = core::max(height, texture_t::MinTextureHeight);
+    width = hlsl::max(width, texture_t::MinTextureWidth);
+    height = hlsl::max(height, texture_t::MinTextureHeight);
 
     auto makeOdd = [](uint32_t value, const uint32_t maxValue) -> uint32_t
     {
@@ -76,7 +76,7 @@ core::smart_refctd_ptr<asset::ICPUImageView> CIESProfile::createIESTexture(Execu
         const IImageFilter::IState::ColorValue::WriteMemoryInfo wInfo(creationParams.format, outImg->getBuffer()->getPointer());
 		const auto texture = texture_t::create(accessor.properties.maxCandelaValue, hlsl::uint32_t2(width, height));
 
-        auto fill = [&](uint32_t blockArrayOffset, core::vectorSIMDu32 position) -> void
+        auto fill = [&](uint32_t blockArrayOffset, hlsl::uint32_t4 position) -> void
         {
             const auto texel = texture.__call(accessor, hlsl::uint32_t2(position.x, position.y));
 

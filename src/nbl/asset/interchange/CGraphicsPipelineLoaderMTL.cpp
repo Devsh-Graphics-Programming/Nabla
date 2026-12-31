@@ -385,7 +385,7 @@ namespace
             ++i;
         }
 
-        uint32_t length = core::min(i, outBufLength - 1u);
+        uint32_t length = hlsl::min(i, outBufLength - 1u);
         for (uint32_t j = 0u; j < length; ++j)
             outBuf[j] = inBuf[j];
 
@@ -618,7 +618,7 @@ CGraphicsPipelineLoaderMTL::image_views_set_t CGraphicsPipelineLoaderMTL::loadIm
                 assert(images[i]->getRegions().size()==1ull);
 
                 regions_.push_back(images[i]->getRegions().begin()[0]);
-                regions_.back().bufferOffset = core::roundUp(regions_.back().bufferOffset, alignment);
+                regions_.back().bufferOffset = hlsl::roundUp(regions_.back().bufferOffset, alignment);
                 regions_.back().imageSubresource.baseArrayLayer = (i - CMTLMetadata::CRenderpassIndependentPipeline::EMP_REFL_POSX);
 
                 bufSz += images[i]->getImageDataSizeInBytes();
@@ -771,7 +771,7 @@ auto CGraphicsPipelineLoaderMTL::readMaterials(system::IFile* _file, const syste
         return f;
     };
     auto readRGB = [&readFloat] {
-        core::vector3df_SIMD rgb(1.f);
+        hlsl::float32_t3 rgb(1.f);
 
         rgb.r = readFloat();
         rgb.g = readFloat();

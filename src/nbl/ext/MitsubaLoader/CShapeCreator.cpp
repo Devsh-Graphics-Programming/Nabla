@@ -5,14 +5,15 @@
 #include "nbl/ext/MitsubaLoader/CShapeCreator.h"
 #include "nbl/ext/MitsubaLoader/PropertyElement.h"
 #include "nbl/ext/MitsubaLoader/ParserUtil.h"
+#include "nbl/builtin/hlsl/math/linalg/fast_affine.hlsl"
 
 namespace nbl { namespace ext { namespace MitsubaLoader {
 
-core::smart_refctd_ptr<asset::ICPUMesh> CShapeCreator::createSphere(asset::IAssetManager* _assetManager, const core::vector<SPropertyElementData>& properties, core::matrix4SIMD& transform)
+core::smart_refctd_ptr<asset::ICPUMesh> CShapeCreator::createSphere(asset::IAssetManager* _assetManager, const core::vector<SPropertyElementData>& properties, hlsl::float32_t4x4& transform)
 {
 #ifdef NEW_MITSUBA
 	bool flipNormalsFlag = false;
-	core::vector3df_SIMD center;
+	hlsl::float32_t3 center(0.f);
 	float radius = 1.0f;
 
 	for (int i = 0; i < properties.size(); i++)
@@ -52,14 +53,14 @@ core::smart_refctd_ptr<asset::ICPUMesh> CShapeCreator::createSphere(asset::IAsse
 			_assetManager->getMeshManipulator()->flipSurfaces(mesh->getMeshBuffer(i));
 	}
 
-	transform.setTranslation(transform.getTranslation() + center);
+	hlsl::math::linalg::setTranslation(transform, hlsl::math::linalg::getTranslation(transform) + center);
 
 	return mesh;
 #endif
 	return nullptr;
 }
 
-core::smart_refctd_ptr<asset::ICPUMesh> CShapeCreator::createCylinder(asset::IAssetManager* _assetManager, const core::vector<SPropertyElementData>& properties, core::matrix4SIMD& _transform)
+core::smart_refctd_ptr<asset::ICPUMesh> CShapeCreator::createCylinder(asset::IAssetManager* _assetManager, const core::vector<SPropertyElementData>& properties, hlsl::float32_t4x4& _transform)
 {
 	_NBL_DEBUG_BREAK_IF(true);
 	return nullptr;
@@ -84,7 +85,7 @@ core::smart_refctd_ptr<asset::ICPUMesh> CShapeCreator::createRectangle(asset::IA
 		}
 	}
 
-	auto mesh = _assetManager->getGeometryCreator()->createRectangleMesh(core::vector2df_SIMD(1.0f, 1.0f));
+	auto mesh = _assetManager->getGeometryCreator()->createRectangleMesh(hlsl::float32_t2(1.0f, 1.0f));
 
 	if (!mesh)
 		return nullptr;
