@@ -38,7 +38,6 @@ vector<float_t, 3> anglesFromTriangleEdges(const vector<float_t, 3> e0, vector<f
     return vector<float_t, 3>(angle0, angle1, angle2);
 }
 
-// Computes the unit normal of a triangle from its three vertices (v0, v1, v2) using right-handed winding: normalize(cross(v1 - v0, v2 - v0)).
 template <typename float_t>
 vector<float_t, 3> triangleNormal(NBL_CONST_REF_ARG(vector<float_t, 3>) v0, NBL_CONST_REF_ARG(vector<float_t, 3>) v1, NBL_CONST_REF_ARG(vector<float_t, 3>) v2)
 {
