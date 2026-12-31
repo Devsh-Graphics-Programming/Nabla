@@ -1,6 +1,3 @@
-// Copyright (C) 2018-2026 - DevSH Graphics Programming Sp. z O.O.
-// This file is part of the "Nabla Engine".
-// For conditions of distribution and use, see copyright notice in nabla.h
 #ifndef _NBL_BUILTIN_HLSL_MATH_FLOATUTIL_INCLUDED_
 #define _NBL_BUILTIN_HLSL_MATH_FLOATUTIL_INCLUDED_
 
@@ -13,7 +10,6 @@ namespace nbl
 namespace hlsl
 {
 
-/** Floating point number in unsigned 11-bit floating point format shall be on eleven youngest bits of _fp. Used for EF_B10G11R11_UFLOAT_PACK32. */
 inline float32_t unpack11bitFloat(uint32_t _fp)
 {
 	const uint32_t mask = 0x7ffu;
@@ -40,12 +36,11 @@ inline float32_t unpack11bitFloat(uint32_t _fp)
 	return -1.f;
 }
 
-/** Conversion to 11-bit unsigned floating point format. Result is located on 11 youngest bits of returned variable. Used for EF_B10G11R11_UFLOAT_PACK32. */
 inline uint32_t to11bitFloat(float32_t _f32)
 {
 	const uint32_t f32 = bit_cast<uint32_t>(_f32);
 
-	if (f32 & 0x80000000u) // negative numbers convert to 0 (represented by all zeroes in 11-bit format)
+	if (f32 & 0x80000000u)
 		return 0u;
 
 	const uint32_t f11MantissaMask = 0x3fu;
@@ -55,13 +50,13 @@ inline uint32_t to11bitFloat(float32_t _f32)
 	const uint32_t mantissa = f32 & 0x7fffffu;
 
 	uint32_t f11 = 0u;
-	if (exp == 128) // inf / NaN
+	if (exp == 128)
 	{
 		f11 = f11ExpMask;
 		if (mantissa)
 			f11 |= (mantissa & f11MantissaMask);
 	}
-	else if (exp > 15) // overflow converts to infinity
+	else if (exp > 15)
 		f11 = f11ExpMask;
 	else if (exp > -15)
 	{
@@ -73,7 +68,6 @@ inline uint32_t to11bitFloat(float32_t _f32)
 	return f11;
 }
 
-/** Floating point number in unsigned 10-bit floating point format shall be on ten youngest bits of _fp. Used for EF_B10G11R11_UFLOAT_PACK32. */
 inline float32_t unpack10bitFloat(uint32_t _fp)
 {
 	const uint32_t mask = 0x3ffu;
@@ -100,12 +94,11 @@ inline float32_t unpack10bitFloat(uint32_t _fp)
 	return -1.f;
 }
 
-/** Conversion to 10-bit unsigned floating point format. Result is located on 10 youngest bits of returned variable. Used for EF_B10G11R11_UFLOAT_PACK32. */
 inline uint32_t to10bitFloat(float32_t _f32)
 {
 	const uint32_t f32 = bit_cast<uint32_t>(_f32);
 
-	if (f32 & 0x80000000u) // negative numbers convert to 0 (represented by all zeroes in 10-bit format)
+	if (f32 & 0x80000000u)
 		return 0u;
 
 	const uint32_t f10MantissaMask = 0x1fu;
@@ -115,13 +108,13 @@ inline uint32_t to10bitFloat(float32_t _f32)
 	const uint32_t mantissa = f32 & 0x7fffffu;
 
 	uint32_t f10 = 0u;
-	if (exp == 128) // inf / NaN
+	if (exp == 128)
 	{
 		f10 = f10ExpMask;
 		if (mantissa)
 			f10 |= (mantissa & f10MantissaMask);
 	}
-	else if (exp > 15) // overflow, converts to infinity
+	else if (exp > 15)
 		f10 = f10ExpMask;
 	else if (exp > -15)
 	{
