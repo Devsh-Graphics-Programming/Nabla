@@ -16,8 +16,6 @@
 #include "nbl/core/hash/blake.h"
 #include "nbl/core/algorithm/utility.h"
 
-// GLM's operator templates fix the vector width but accept any qualifier.
-// Also fix the default qualifier so Nabla's overloads are more specialized.
 namespace nbl::hlsl::vector_comparison
 {
 using glm::length_t;
