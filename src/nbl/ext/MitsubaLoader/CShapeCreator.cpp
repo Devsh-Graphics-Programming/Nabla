@@ -53,8 +53,7 @@ core::smart_refctd_ptr<asset::ICPUMesh> CShapeCreator::createSphere(asset::IAsse
 			_assetManager->getMeshManipulator()->flipSurfaces(mesh->getMeshBuffer(i));
 	}
 
-	const hlsl::float32_t3 translation(transform[0][3], transform[1][3], transform[2][3]);
-	hlsl::math::linalg::setTranslation(transform, translation + center);
+	hlsl::math::linalg::setTranslation(transform, hlsl::math::linalg::getTranslation(transform) + center);
 
 	return mesh;
 #endif

@@ -99,6 +99,12 @@ inline void setTranslation(NBL_REF_ARG(matrix<T, N, 4>) outMat, NBL_CONST_REF_AR
 	outMat[2].w = translation.z;
 }
 
+template<typename T, int N NBL_FUNC_REQUIRES(N == 3 || N == 4)
+inline vector<T, 3> getTranslation(NBL_CONST_REF_ARG(matrix<T, N, 4>) mat)
+{
+	return vector<T, 3>(mat[0].w, mat[1].w, mat[2].w);
+}
+
 // useful for fast computation of a Normal Matrix
 template<typename T, int N>
 struct cofactors_base;
