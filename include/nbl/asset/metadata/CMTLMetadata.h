@@ -42,22 +42,22 @@ class CMTLMetadata final : public IAssetMetadata
 
                     EMP_COUNT
                 };
-                #include "nbl/nblpack.h"
-                //! This struct is compliant with GLSL's std140 and std430 layouts
+                //! This struct is compliant with GLSL's std140 and std430 layouts, must match `nbl_glsl_MTLMaterialParameters`
+                //! not packed, because `#pragma pack` can cap the member `alignas` which the layout depends on
                 struct alignas(16) SMaterialParameters
                 {
                     //Ka
-                    hlsl::float32_t4 ambient = hlsl::float32_t4(1.f);
+                    alignas(16) hlsl::float32_t3 ambient = hlsl::float32_t3(1.f);
                     //Kd
-                    hlsl::float32_t4 diffuse = hlsl::float32_t4(1.f);
+                    alignas(16) hlsl::float32_t3 diffuse = hlsl::float32_t3(1.f);
                     //Ks
-                    hlsl::float32_t4 specular = hlsl::float32_t4(1.f);
+                    alignas(16) hlsl::float32_t3 specular = hlsl::float32_t3(1.f);
                     //Ke
-                    hlsl::float32_t4 emissive = hlsl::float32_t4(1.f);
+                    alignas(16) hlsl::float32_t3 emissive = hlsl::float32_t3(1.f);
                     //Tf
-                    hlsl::float32_t4 transmissionFilter = hlsl::float32_t4(1.f);
-                    //Ns, specular exponent in phong model
-                    float shininess = 32.f;
+                    alignas(16) hlsl::float32_t3 transmissionFilter = hlsl::float32_t3(1.f);
+                    //Ns, specular exponent in phong model (aligned because Tf is a vec4 in GLSL)
+                    alignas(16) float shininess = 32.f;
                     //d
                     float opacity = 1.f;
                     //-bm
@@ -83,10 +83,14 @@ class CMTLMetadata final : public IAssetMetadata
                     //illum - bits [0;3]
                     //map presence: bits [4;16], order in accordance with E_MAP_TYPE
                     uint32_t extra = 0u;
-                } PACK_STRUCT;
-                #include "nbl/nblunpack.h"
-                //VS Intellisense shows error here because it think hlsl::float32_t4 is 32 bytes, but it just Intellisense - it'll build anyway
-                static_assert(sizeof(SMaterialParameters) == 128ull, "Something went wrong");
+                };
+                static_assert(offsetof(SMaterialParameters,diffuse) == 16ull);
+                static_assert(offsetof(SMaterialParameters,specular) == 32ull);
+                static_assert(offsetof(SMaterialParameters,emissive) == 48ull);
+                static_assert(offsetof(SMaterialParameters,transmissionFilter) == 64ull);
+                static_assert(offsetof(SMaterialParameters,shininess) == 80ull);
+                static_assert(offsetof(SMaterialParameters,extra) == 124ull);
+                static_assert(sizeof(SMaterialParameters) == 128ull);
 
                 CRenderpassIndependentPipeline() : IRenderpassIndependentPipelineMetadata(), m_descriptorSet3(), m_materialParams(), m_name(), m_hash(0xdeadbeefu) {}
                 CRenderpassIndependentPipeline(CRenderpassIndependentPipeline&& other)
