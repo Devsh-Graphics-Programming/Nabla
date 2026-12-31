@@ -102,6 +102,22 @@ void sincos(T theta, NBL_REF_ARG(T) s, NBL_REF_ARG(T) c)
     // s = ieee754::flipSign(s, theta < T(NBL_FP64_LITERAL(0.0)));
 }
 
+template <typename T NBL_FUNC_REQUIRES(concepts::FloatingPointLikeScalar<T>)
+T sinc(const T x)
+{
+    if (abs<T>(x) < T(0.0001))
+        return T(1.0) + x * x * (x * x * (T(1.0) / T(120.0)) - (T(1.0) / T(6.0)));
+    return sin<T>(x) / x;
+}
+
+template <typename T NBL_FUNC_REQUIRES(concepts::FloatingPointLikeScalar<T>)
+T d_sinc(const T x)
+{
+    if (abs<T>(x) < T(0.0001))
+        return x * (x * x * (T(4.0) / T(120.0)) - (T(2.0) / T(6.0)));
+    return (cos<T>(x) - sin<T>(x) / x) / x;
+}
+
 template <typename T NBL_FUNC_REQUIRES(vector_traits<T>::Dimension == 3)
 void frisvad(NBL_CONST_REF_ARG(T) normal, NBL_REF_ARG(T) tangent, NBL_REF_ARG(T) bitangent)
 {

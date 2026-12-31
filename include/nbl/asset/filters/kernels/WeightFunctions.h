@@ -6,6 +6,7 @@
 #include <cstdint>
 #include "nbl/builtin/hlsl/bit.hlsl"
 #include "nbl/builtin/hlsl/limits.hlsl"
+#include "nbl/builtin/hlsl/math/functions.hlsl"
 
 // move later if its useful for anything else
 namespace nbl::core::impl
@@ -233,13 +234,13 @@ struct SKaiserFunction final
 			if constexpr (derivative == 0)
 			{
 				const auto PI = hlsl::numbers::pi<double>;
-				return sinc(x * PI) * KaiserWindow(x, alpha, absMinSupport);
+				return hlsl::math::sinc(x * PI) * KaiserWindow(x, alpha, absMinSupport);
 			}
 			else if constexpr (derivative == 1)
 			{
 				const auto PIx = hlsl::numbers::pi<double> * x;
-				double f = sinc(PIx);
-				double df = hlsl::numbers::pi<double> * d_sinc(PIx);
+				double f = hlsl::math::sinc(PIx);
+				double df = hlsl::numbers::pi<double> * hlsl::math::d_sinc(PIx);
 				double g = KaiserWindow(x, alpha, absMinSupport);
 				double dg = d_KaiserWindow(x, alpha, absMinSupport);
 				return df * g + f * dg;
@@ -251,16 +252,6 @@ struct SKaiserFunction final
 	}
 	
 private:
-	// Taylor expansions near zero avoid the division by a vanishing `x`
-	static inline double sinc(const double x)
-	{
-		return std::abs(x)<0.0001 ? (1.0+x*x*(x*x*(1.0/120.0)-1.0/6.0)):(std::sin(x)/x);
-	}
-	static inline double d_sinc(const double x)
-	{
-		return std::abs(x)<0.0001 ? (x*(x*x*(4.0/120.0)-2.0/6.0)):((std::cos(x)-std::sin(x)/x)/x);
-	}
-
 	static inline float KaiserWindow(const float x, const float alpha, const float width)
 	{
 		const float p = x/width;
