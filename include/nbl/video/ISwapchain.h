@@ -126,12 +126,12 @@ class ISwapchain : public IBackendObject
                 if (!width)
                     width = caps.currentExtent.width;
                 else
-                    width = hlsl::min<uint16_t>(hlsl::max<uint16_t>(width,static_cast<uint16_t>(caps.minImageExtent.width)),static_cast<uint16_t>(caps.maxImageExtent.width));
+                    width = static_cast<uint16_t>(hlsl::clamp<uint32_t>(width,caps.minImageExtent.width,caps.maxImageExtent.width));
 
                 if (!height)
                     height = caps.currentExtent.height;
                 else
-                    height = hlsl::min<uint16_t>(hlsl::max<uint16_t>(height,static_cast<uint16_t>(caps.minImageExtent.height)),static_cast<uint16_t>(caps.maxImageExtent.height));
+                    height = static_cast<uint16_t>(hlsl::clamp<uint32_t>(height,caps.minImageExtent.height,caps.maxImageExtent.height));
 
                 compositeAlpha &= caps.supportedCompositeAlpha;
                 if (cantPickPreferred(compositeAlpha,preferredCompositeAlphas))
