@@ -8,6 +8,7 @@
 
 #include "nbl/builtin/hlsl/cpp_compat/intrinsics.hlsl"
 #include "nbl/builtin/hlsl/tgmath.hlsl"
+#include "nbl/core/math/floatutil.h"
 
 namespace nbl
 {
@@ -64,14 +65,9 @@ namespace core
 		//! use weak float compare
 		bool operator==(const vector3d<T>& other) const
 		{
-			// TODO: line below causes some weird compiler errors, I don't wanna deal with it so I will implement some simple solution, we are deleting vector3d soon anyway
-
-			const bool equals =
-				std::abs(this->X - other.X) < core::ROUNDING_ERROR<T>() &&
-				std::abs(this->Y - other.Y) < core::ROUNDING_ERROR<T>() &&
-				std::abs(this->Z - other.Z) < core::ROUNDING_ERROR<T>();
-
-			return equals;
+			const T tolerance = core::ROUNDING_ERROR<T>();
+			return X+tolerance>=other.X && Y+tolerance>=other.Y && Z+tolerance>=other.Z &&
+				X-tolerance<=other.X && Y-tolerance<=other.Y && Z-tolerance<=other.Z;
 		}
 
 		bool operator!=(const vector3d<T>& other) const
