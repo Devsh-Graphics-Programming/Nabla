@@ -100,7 +100,7 @@ class CFlattenRegionsImageFilter : public CImageFilter<CFlattenRegionsImageFilte
 				if (outParams.type==inParams.type &&
 					outParams.samples==inParams.samples &&
 					getFormatClass(outParams.format)==getFormatClass(inParams.format) &&
-					(
+					hlsl::all(
 						hlsl::uint32_t4(outParams.extent.width,outParams.extent.height,outParams.extent.depth,outParams.arrayLayers)
 						==
 						hlsl::uint32_t4(inParams.extent.width,inParams.extent.height,inParams.extent.depth,inParams.arrayLayers)

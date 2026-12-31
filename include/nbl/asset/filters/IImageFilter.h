@@ -102,8 +102,8 @@ class IImageFilter
 						uint8_t				asCompressedBlock[LARGEST_COMPRESSED_BLOCK_SIZE];
 						double				asDouble[MAX_CHANNELS];
 						hlsl::float32_t4	asFloat;
-						hlsl::uint32_t3     asUint;
-						hlsl::int32_t3      asInt;
+						hlsl::uint32_t4		asUint;
+						hlsl::int32_t4		asInt;
 						uint16_t			asUShort[MAX_CHANNELS];
 						int16_t				asShort[MAX_CHANNELS];
 						uint8_t				asUByte[MAX_CHANNELS];

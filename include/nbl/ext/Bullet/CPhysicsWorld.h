@@ -25,7 +25,7 @@ class CPhysicsWorld : public core::IReferenceCounted
         {
             btCollisionShape *shape;
             hlsl::float32_t3x4 trans;
-            hlsl::float32_t4 inertia;
+            hlsl::float32_t4 inertia = hlsl::float32_t4(0.f);
             float mass;
         };
 

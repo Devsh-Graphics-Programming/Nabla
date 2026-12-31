@@ -4,7 +4,6 @@
 #ifndef _NBL_ASSET_I_IMAGE_H_INCLUDED_
 #define _NBL_ASSET_I_IMAGE_H_INCLUDED_
 
-#include "nbl/type_traits.h"
 #include "nbl/core/util/bitflag.h"
 #include "nbl/core/containers/refctd_dynamic_array.h"
 
@@ -213,8 +212,7 @@ class IImage : public virtual core::IReferenceCounted
 			{
 				return info.convert3DTexelStridesTo1DByteStrides(getTexelStrides());
 			}
-			template<typename Vec> requires nbl::is_any_of_v<Vec,hlsl::uint32_t3,hlsl::uint32_t4>
-			static inline uint64_t getLocalByteOffset(const Vec& localXYZLayerOffset, const Vec& byteStrides)
+			static inline uint64_t		getLocalByteOffset(const hlsl::uint32_t4& localXYZLayerOffset, const hlsl::uint32_t4& byteStrides)
 			{
 				return hlsl::dot(localXYZLayerOffset,byteStrides);
 			}
@@ -796,7 +794,7 @@ class IImage : public virtual core::IReferenceCounted
 				}
 
 				auto minPt2 = hlsl::uint32_t3(off2.x,off2.y,off2.z);
-				if (minPt2%dstBlockDims!=zero)
+				if (hlsl::any(minPt2%dstBlockDims!=zero))
 					return false;
 
 				auto maxPt2 = hlsl::uint32_t3(ext2.width,ext2.height,ext2.depth);

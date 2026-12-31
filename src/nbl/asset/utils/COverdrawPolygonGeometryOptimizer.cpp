@@ -200,7 +200,7 @@ size_t COverdrawMeshOptimizer::genSoftBoundaries(uint32_t* _dst, const IdxT* _in
 template<typename IdxT>
 void COverdrawMeshOptimizer::calcSortData(ClusterSortData* _dst, const IdxT* _indices, size_t _idxCount, const core::vector<hlsl::float32_t4>& _positions, const uint32_t* _clusters, size_t _clusterCount)
 {
-	hlsl::float32_t4 meshCentroid;
+	hlsl::float32_t4 meshCentroid = hlsl::float32_t4(0.f);
 	for (size_t i = 0u; i < _idxCount; ++i)
 		meshCentroid += _positions[_indices[i]];
 	meshCentroid /= (float)_idxCount;
@@ -213,8 +213,8 @@ void COverdrawMeshOptimizer::calcSortData(ClusterSortData* _dst, const IdxT* _in
 		_NBL_DEBUG_BREAK_IF(begin > end);
 
 		float clusterArea = 0.f;
-		hlsl::float32_t4 clusterCentroid;
-		hlsl::float32_t4 clusterNormal;
+		hlsl::float32_t4 clusterCentroid = hlsl::float32_t4(0.f);
+		hlsl::float32_t4 clusterNormal = hlsl::float32_t4(0.f);
 
 		for (size_t i = begin; i < end; i += 3)
 		{

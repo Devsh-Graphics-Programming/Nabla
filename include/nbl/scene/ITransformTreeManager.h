@@ -758,8 +758,8 @@ class ITransformTreeManager : public virtual core::IReferenceCounted
 		struct DebugPushConstants
 		{
 			core::matrix4SIMD viewProjectionMatrix;
-			hlsl::float32_t4 lineColor;
-			hlsl::float32_t4 aabbColor;
+			hlsl::float32_t4 lineColor = hlsl::float32_t4(0.f);
+			hlsl::float32_t4 aabbColor = hlsl::float32_t4(0.f);
 		};
 		inline void debugDraw(
 			video::IGPUCommandBuffer* cmdbuf, const video::IGPUGraphicsPipeline* pipeline, const ITransformTree* tree,

@@ -301,7 +301,7 @@ bool EnvmapImportanceSampling::computeWarpMap(const float envMapRegularizationFa
 		}
 
 		// reduce
-		hlsl::float32_t4 avgDir;
+		hlsl::float32_t4 avgDir = hlsl::float32_t4(0.f);
 		{
 			const auto reduction = std::reduce(
 				data,data+size/sizeof(nbl_glsl_ext_EnvmapSampling_LumaMeasurement_t),

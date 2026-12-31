@@ -43,7 +43,7 @@ public:
 
     inline void target(const hlsl::float64_t3& p)
     {
-        if (m_orbit.target == p)
+        if (hlsl::all(m_orbit.target == p))
             return;
         m_orbit.target = p;
         updateGimbal();

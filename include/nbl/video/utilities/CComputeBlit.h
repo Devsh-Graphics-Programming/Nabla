@@ -180,7 +180,7 @@ hlsl::float32_t4 scale = static_cast<hlsl::float32_t4>(inImageExtent).preciseDiv
 const hlsl::float32_t4 minSupport(std::get<0>(kernels).getMinSupport(), std::get<1>(kernels).getMinSupport(), std::get<2>(kernels).getMinSupport());
 const hlsl::float32_t4 maxSupport(std::get<0>(kernels).getMaxSupport(), std::get<1>(kernels).getMaxSupport(), std::get<2>(kernels).getMaxSupport());
 
-hlsl::uint32_t4 outputTexelsPerWG;
+hlsl::uint32_t4 outputTexelsPerWG = hlsl::uint32_t4(0u);
 getOutputTexelsPerWorkGroup<BlitUtilities>(outputTexelsPerWG, inImageExtent, outImageExtent, inImageFormat, imageType, kernels);
 const auto preloadRegion = getPreloadRegion(outputTexelsPerWG, imageType, minSupport, maxSupport, scale);
 

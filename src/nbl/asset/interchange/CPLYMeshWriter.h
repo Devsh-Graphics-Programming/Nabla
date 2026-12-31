@@ -65,18 +65,7 @@ class CPLYMeshWriter : public IGeometryWriter
 				else
 					currentFlipOnVariable = false;
 
-                const auto flipped = currentFlipOnVariable ? -_vec[i] : _vec[i];
-                const auto vecDim = hlsl::vector_traits<T>::Dimension;
-
-                if constexpr (hlsl::vector_traits<T>::IsVector)
-                {
-                    for (int i = 0; i < vecDim; ++i)
-                        ss << std::setprecision(6) << flipped[i] << " ";
-                }
-                else
-                {
-                    ss << std::setprecision(6) << flipped << " ";
-                }
+					ss << std::setprecision(6) << _vec[i] * (currentFlipOnVariable ? -1 : 1) << " ";
 			}
             auto str = ss.str();
 

@@ -316,7 +316,7 @@ asset::SAssetBundle COBJMeshFileLoader::loadAsset(system::IFile* _file, const as
                 //set normal
 				if ( -1 != Idx[2] )
                 {
-					hlsl::float32_t4 simdNormal;
+					hlsl::float32_t4 simdNormal = hlsl::float32_t4(0.f);
 					simdNormal.set(normalsBuffer[Idx[2]].data);
                     simdNormal.makeSafe3D();
 					v.normal32bit = quantNormalCache->quantize<EF_A2B10G10R10_SNORM_PACK32>(simdNormal);

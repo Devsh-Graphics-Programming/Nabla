@@ -197,7 +197,7 @@ SAssetBundle CSTLMeshFileLoader::loadAsset(system::IFile* _file, const IAssetLoa
 		}
 
 		{
-			hlsl::float32_t4 n;
+			hlsl::float32_t4 n = hlsl::float32_t4(0.f);
 			getNextVector(&context, n, binary);
 			if(_params.loaderFlags & E_LOADER_PARAMETER_FLAGS::ELPF_RIGHT_HANDED_MESHES)
 				performActionBasedOnOrientationSystem<float>(n.x, [](float& varToFlip) {varToFlip = -varToFlip;});
@@ -211,7 +211,7 @@ SAssetBundle CSTLMeshFileLoader::loadAsset(system::IFile* _file, const IAssetLoa
 		}
 
 		{
-			hlsl::float32_t4 p[3];
+			hlsl::float32_t4 p[3] = {};
 			for (uint32_t i = 0u; i < 3u; ++i)
 			{
 				if (!binary)
@@ -254,7 +254,7 @@ SAssetBundle CSTLMeshFileLoader::loadAsset(system::IFile* _file, const IAssetLoa
 			colors.clear();
 		}
 
-		if (normals.back() == hlsl::float32_t4(0.f))
+		if (hlsl::all(normals.back() == hlsl::float32_t4(0.f)))
 		{
 			const auto vertex = positions.rbegin();
 			const auto edge1 = hlsl::float32_t3(vertex[1] - vertex[2]);

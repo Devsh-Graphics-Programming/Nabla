@@ -144,7 +144,8 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 			memset(scratchMemory, 0, state->scratchMemoryByteSize);
 			#endif // _NBL_DEBUG
 
-			const hlsl::uint32_t3 scratchByteStrides = [&]()
+			// Each layer reuses the same scratch buffer, so scratch coordinates have w = 0.
+			const hlsl::uint32_t4 scratchByteStrides = [&]()
 			{
 				const hlsl::uint32_t4 trueExtent = state->extentLayerCount;
 
@@ -223,7 +224,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 									for (auto blockX = 0u; blockX < blockDims.x; blockX++)
 									{
 										asset::decodePixelsRuntime(inFormat, inSourcePixels, decodeBuffer, blockX, blockY);
-										const size_t movedOffset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t3(movedLocalOutPos.x + blockX, movedLocalOutPos.y + blockY, movedLocalOutPos.z), scratchByteStrides);
+										const size_t movedOffset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t4(movedLocalOutPos.x + blockX, movedLocalOutPos.y + blockY, movedLocalOutPos.z, 0u), scratchByteStrides);
 										memcpy(reinterpret_cast<uint8_t*>(scratchMemory) + movedOffset, decodeBuffer, scratchTexelByteSize);
 									}
 							}
@@ -235,7 +236,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 								for (auto blockX = 0u; blockX < blockDims.x; blockX++)
 								{
 									asset::decodePixelsRuntime(inFormat, inSourcePixels, decodeBuffer, blockX, blockY);
-									const size_t offset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t3(localOutPos.x + blockX, localOutPos.y + blockY, localOutPos.z), scratchByteStrides);
+									const size_t offset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t4(localOutPos.x + blockX, localOutPos.y + blockY, localOutPos.z, 0u), scratchByteStrides);
 									memcpy(reinterpret_cast<uint8_t*>(scratchMemory) + offset, decodeBuffer, scratchTexelByteSize);
 								}
 						}
@@ -257,7 +258,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 								{
 									auto resetSATMemory = [&](const hlsl::uint32_t3& position)
 									{
-										const size_t offset = asset::IImage::SBufferCopy::getLocalByteOffset(position, scratchByteStrides);
+										const size_t offset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t4(position, 0u), scratchByteStrides);
 										memset(reinterpret_cast<uint8_t*>(scratchMemory) + offset, 0, scratchTexelByteSize);
 									};
 
@@ -271,7 +272,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 				{
 					auto getScratchPixel = [&](hlsl::int32_t4 readBlockPos) -> decodeType*
 					{
-						const size_t scratchOffset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t3(readBlockPos), scratchByteStrides);
+						const size_t scratchOffset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t4(readBlockPos.x, readBlockPos.y, readBlockPos.z, 0u), scratchByteStrides);
 						return reinterpret_cast<decodeType*>(reinterpret_cast<uint8_t*>(scratchMemory) + scratchOffset);
 					};
 
@@ -366,7 +367,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 								for (auto& y = localCoord[1] = 0u; y < state->extent.height; ++y)
 									for (auto& x = localCoord[0] = 0u; x < state->extent.width; ++x)
 									{
-										const size_t scratchOffset = asset::IImage::SBufferCopy::getLocalByteOffset(localCoord, scratchByteStrides);
+										const size_t scratchOffset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t4(localCoord, 0u), scratchByteStrides);
 										decodeType* entryScratchAdress = reinterpret_cast<decodeType*>(reinterpret_cast<uint8_t*>(scratchMemory) + scratchOffset);
 
 										if(isSignedFormat)
@@ -391,7 +392,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 							auto localOutPos = readBlockPos - hlsl::uint32_t4(state->outOffset.x, state->outOffset.y, state->outOffset.z, readBlockPos.w); // force 0 on .w compoment to obtain valid offset
 							uint8_t* outDataAdress = outData + writeBlockArrayOffset;
 
-							const size_t offset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t3(localOutPos), scratchByteStrides);
+							const size_t offset = asset::IImage::SBufferCopy::getLocalByteOffset(localOutPos, scratchByteStrides);
 							asset::encodePixelsRuntime(outFormat, outDataAdress, reinterpret_cast<uint8_t*>(scratchMemory) + offset); // overrrides texels, so region-overlapping case is fine
 						};
 

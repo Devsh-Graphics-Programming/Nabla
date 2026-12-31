@@ -198,7 +198,7 @@ class ICameraSceneNode : public ISceneNode
 		float ZFar;	// Z-value of the far view-plane.
 
 		// actual projection matrix used
-		hlsl::float32_t4x4 projMatrix;
+		hlsl::float32_t4x4 projMatrix = hlsl::float32_t4x4(1.f);
 
 		bool leftHanded;
 };

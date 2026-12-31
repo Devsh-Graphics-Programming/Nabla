@@ -114,7 +114,7 @@ namespace nbl
 						struct
 						{
 							const asset::ICPUBuffer* buffer = nullptr;
-							hlsl::uint32_t4 strides;
+							hlsl::uint32_t4 strides = hlsl::uint32_t4(0u);
 							asset::E_FORMAT format;
 						} ditherImageData;
 				};

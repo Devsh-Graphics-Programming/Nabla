@@ -10,6 +10,7 @@
 #include "BuildConfigOptions.h"
 #include "nbl/core/math/rational.h"
 #include "nbl/core/math/colorutil.h"
+#include "nbl/builtin/hlsl/cpp_compat/intrinsics.hlsl"
 
 namespace nbl::core
 {
@@ -611,8 +612,8 @@ struct TexelBlockInfo
         inline bool operator==(const TexelBlockInfo& rhs) const
         {
             return
-                dimension == rhs.dimension &&
-                maxCoord == rhs.maxCoord &&
+                hlsl::all(dimension == rhs.dimension) &&
+                hlsl::all(maxCoord == rhs.maxCoord) &&
                 blockByteSize == rhs.blockByteSize;
         }
 

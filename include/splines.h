@@ -732,7 +732,7 @@ class CQuadraticSpline : public ISpline
 				//
 				float integrationConstants[7];
 				//
-				hlsl::float32_t4 weights[3];
+				hlsl::float32_t4 weights[3] = {};
 
 				//
 				float length, parameterLength;

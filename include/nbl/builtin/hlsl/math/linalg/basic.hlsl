@@ -1,6 +1,6 @@
 #ifndef _NBL_BUILTIN_HLSL_MATH_LINALG_BASIC_INCLUDED_
 #define _NBL_BUILTIN_HLSL_MATH_LINALG_BASIC_INCLUDED_
-#include <nbl/builtin/hlsl/cpp_compat.hlsl>
+#include "nbl/builtin/hlsl/cpp_compat.hlsl"
 #include <nbl/builtin/hlsl/matrix_utils/matrix_traits.hlsl>
 #include <nbl/builtin/hlsl/macros.h>
 

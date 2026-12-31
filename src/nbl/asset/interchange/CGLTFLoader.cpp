@@ -463,7 +463,7 @@ using namespace nbl::asset;
 			const uint32_t nodeCount = glTF.nodes.size();
 			struct SkeletonData
 			{
-				hlsl::float32_t3x4 defaultNodeTransform; // _defaultTransforms
+				hlsl::float32_t3x4 defaultNodeTransform = hlsl::float32_t3x4(1.f); // _defaultTransforms
 				std::string glTFNodeName;
 
 				uint32_t skeletonID;
@@ -1282,12 +1282,12 @@ using namespace nbl::asset;
 
 													auto decodeQuant = [&](void* data, const E_FORMAT requestQuantizeFormat)
 													{
-														hlsl::float32_t4 out;
+														hlsl::float32_t4 out = hlsl::float32_t4(0.f);
 														ICPUMeshBuffer::getAttribute(out, data, requestQuantizeFormat);
 														return out;
 													};
 
-													hlsl::float32_t4 packedWeightsStream; //! always go with full hlsl::float32_t4 stream, weights being not used are leaved with default vector's compoment value and are not considered
+													hlsl::float32_t4 packedWeightsStream = hlsl::float32_t4(0.f); //! always go with full hlsl::float32_t4 stream, weights being not used are leaved with default vector's compoment value and are not considered
 
 													for (uint16_t i = 0, vxSkinComponentOffset = 0; i < 4u; ++i) //! packing
 													{
@@ -1421,7 +1421,7 @@ using namespace nbl::asset;
 															const size_t quantizedVWeightsOffset = vAttributeIx * weightComponentsByteStride;
 															void* quantizedWeightsData = reinterpret_cast<uint8_t*>(vOverrideQuantizedWeightsBuffer->getPointer()) + quantizedVWeightsOffset;
 
-															hlsl::float32_t4 packedWeightsStream; //! always go with full hlsl::float32_t4 stream, weights being not used are leaved with default vector's compoment value and are not considered
+															hlsl::float32_t4 packedWeightsStream = hlsl::float32_t4(0.f); //! always go with full hlsl::float32_t4 stream, weights being not used are leaved with default vector's compoment value and are not considered
 															auto* packedWeightsData = reinterpret_cast<WeightCompomentT*>(reinterpret_cast<uint8_t*>(vOverrideRepackedWeightsBuffer->getPointer()) + vAttributeIx * repackWeightsTexelByteSize);
 
 															for (uint16_t i = 0; i < maxJointsPerVertex; ++i)
@@ -2386,7 +2386,7 @@ using namespace nbl::asset;
 						if (matrix.error() != simdjson::error_code::NO_SUCH_FIELD)
 						{
 							const auto& matrixArray = matrix.get_array();
-							hlsl::float32_t4x4 tmpMatrix;
+							hlsl::float32_t4x4 tmpMatrix = hlsl::float32_t4x4(1.f);
 
 							for (uint32_t i = 0; i < matrixArray.size(); ++i)
 								tmpMatrix[i / 4][i % 4] = matrixArray.at(i).get_double().value();

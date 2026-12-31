@@ -102,10 +102,10 @@ inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& no
             }
             else
             {
-                hlsl::float32_t4 res;
+                hlsl::float32_t4 res = hlsl::float32_t4(0.f);
                 for (uint32_t i = 0u; i < 3u; ++i)
                 {
-                    hlsl::float32_t4 d;
+                    hlsl::float32_t4 d = hlsl::float32_t4(0.f);
                     buffer->getAttribute(d, _colorVaid, idx[i]);
                     res += d;
                 }
