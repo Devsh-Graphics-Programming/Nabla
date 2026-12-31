@@ -100,7 +100,6 @@ class CDraw3DLine : public core::IReferenceCounted
 				m_lines.emplace_back(S3DLineVertex{{s.x,s.y,s.z},{r,g,b,a}},S3DLineVertex{{e.x,e.y,e.z},{r,g,b,a}});
 			};
 
-			// corner index bits: 0 selects max Y, 1 selects max Z, 2 selects max X
 			hlsl::float32_t3 verts[8];
 			for (auto i=0; i<8; i++)
 			{
