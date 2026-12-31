@@ -54,7 +54,7 @@ public:
     @param uboBuffer Optional custom uniform buffer. If nullptr, then Blur performer will create its own. UBO is not updated internally by blur performer if custom uniform buffer is set.
     @param uboOffset Offset in uniform buffer. Irrelevant if `uboBuffer` is nullptr.
     */
-    static CBlurPerformer* instantiate(video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, float _radius, core::vector2d<uint32_t> _dsFactor, uint32_t _passesPerAxis = 2u,
+    static CBlurPerformer* instantiate(video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, float _radius, hlsl::uint32_t2 _dsFactor, uint32_t _passesPerAxis = 2u,
                                        asset::E_FORMAT _outputColorFmt = asset::EF_R16G16B16A16_SFLOAT, video::IGPUBuffer* uboBuffer=nullptr, const size_t& uboOffset=0);
 
     core::smart_refctd_ptr<video::ITexture> createOutputTexture(video::ITexture* _inputTex);
@@ -111,7 +111,7 @@ public:
     }
     inline float getRadius() const { return m_radius; }
 
-    inline core::vector2d<uint32_t> getDownsampleFactor() const { return m_dsFactor; }
+    inline hlsl::uint32_t2 getDownsampleFactor() const { return m_dsFactor; }
 
 protected:
     // Not used as for now
@@ -131,7 +131,7 @@ protected:
 
 private:
     inline CBlurPerformer(video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, float _radius,
-                   core::vector2d<uint32_t> _dsFactor, uint32_t _passesPerAxis, asset::E_FORMAT _colorFmt, video::IGPUBuffer* _uboBuffer, const size_t& _uboOffset) :
+                   hlsl::uint32_t2 _dsFactor, uint32_t _passesPerAxis, asset::E_FORMAT _colorFmt, video::IGPUBuffer* _uboBuffer, const size_t& _uboOffset) :
         m_driver(_driver),
         m_inclHandler(_inclhandler),
         m_blurGeneralCs{0u, 0u},
@@ -167,9 +167,9 @@ private:
     void updateUBO(const void* _contents);
     void updateUBO();
 
-    static tuple2xu32 makeShaders(video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, const core::vector2d<uint32_t>& _outSize, const core::vector2d<uint32_t>& _dsf, uint32_t _passesPerAxis, asset::E_FORMAT _colorFmt);
+    static tuple2xu32 makeShaders(video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, const hlsl::uint32_t2& _outSize, const hlsl::uint32_t2& _dsf, uint32_t _passesPerAxis, asset::E_FORMAT _colorFmt);
 
-    static bool genBlurPassCs(char* _out, video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, size_t _bufSize, uint32_t _axisSize, const core::vector2d<uint32_t>& _outTexSize, uint32_t _passes, const core::vector2d<uint32_t>& _dsf, asset::E_FORMAT _colorFmt, int _finalPass);
+    static bool genBlurPassCs(char* _out, video::IVideoDriver* _driver, const asset::IIncludeHandler* _inclhandler, size_t _bufSize, uint32_t _axisSize, const hlsl::uint32_t2& _outTexSize, uint32_t _passes, const hlsl::uint32_t2& _dsf, asset::E_FORMAT _colorFmt, int _finalPass);
 
     void bindSSBuffers() const;
     static ImageBindingData getCurrentImageBinding(uint32_t _imgUnit);
@@ -186,12 +186,12 @@ private:
     }
 
     //! Clamps ds factor and rounds to factor of two
-    inline static core::vector2d<uint32_t> validateDsFactor(core::vector2d<uint32_t> _dsf)
+    inline static hlsl::uint32_t2 validateDsFactor(hlsl::uint32_t2 _dsf)
     {
-        _dsf.X += (_dsf.X & 1u);
-        _dsf.Y += (_dsf.Y & 1u);
-        _dsf.X = std::max(s_MIN_DS_FACTOR, std::min(_dsf.X, s_MAX_DS_FACTOR));
-        _dsf.Y = std::max(s_MIN_DS_FACTOR, std::min(_dsf.Y, s_MAX_DS_FACTOR));
+        _dsf.x += (_dsf.x & 1u);
+        _dsf.y += (_dsf.y & 1u);
+        _dsf.x = std::max(s_MIN_DS_FACTOR, std::min(_dsf.x, s_MAX_DS_FACTOR));
+        _dsf.y = std::max(s_MIN_DS_FACTOR, std::min(_dsf.y, s_MAX_DS_FACTOR));
         return _dsf;
     }
 
@@ -206,8 +206,8 @@ private:
     uint32_t m_passesPerAxisNum;
     //const uint32_t m_paddedUBOSize;
     uint32_t m_uboOffset;
-    const core::vector2d<uint32_t> m_dsFactor;
-    core::vector2d<uint32_t> m_outSize;
+    const hlsl::uint32_t2 m_dsFactor;
+    hlsl::uint32_t2 m_outSize = hlsl::uint32_t2(0u);
     bool m_isCustomUbo;
     const asset::E_FORMAT m_outputColorFormat;
 

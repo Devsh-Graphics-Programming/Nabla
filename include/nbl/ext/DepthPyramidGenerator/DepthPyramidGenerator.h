@@ -55,7 +55,7 @@ public:
 	struct DispatchData
 	{
 		nbl_glsl_depthPyramid_PushConstantsData pcData;
-		core::vector2d<uint32_t> globalWorkGroupSize;
+		hlsl::uint32_t2 globalWorkGroupSize = hlsl::uint32_t2(0u);
 	};
 
 	// inputDepthImageView - input texture

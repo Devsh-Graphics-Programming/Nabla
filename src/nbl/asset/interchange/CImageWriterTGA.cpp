@@ -56,11 +56,6 @@ bool CImageWriterTGA::writeAsset(system::IFile* _file, const SAssetWriteParams& 
 	assert(convertedRegion->bufferRowLength && convertedRegion->bufferImageHeight);//"Detected changes in createImageDataForCommonWriting!");
 	auto trueExtent = hlsl::uint32_t3(convertedRegion->bufferRowLength, convertedRegion->bufferImageHeight, convertedRegion->imageExtent.depth);
 
-	core::vector3d<uint32_t> dim;
-	dim.X = trueExtent.x;
-	dim.Y = trueExtent.y;
-	dim.Z = trueExtent.z;
-
 	STGAHeader imageHeader;
 	imageHeader.IdLength = 0;
 	imageHeader.ColorMapType = 0;

@@ -305,10 +305,10 @@ uint32_t DepthPyramidGenerator::createDescriptorSets(IVideoDriver* driver, core:
 		if (lastDispatchMipLvlCnt <= maxMipCntForMainDispatch && lastDispatchMipLvlCnt != 0u)
 			virtualDispatchCnt -= 1u;
 
-		core::vector<core::vector2d<uint32_t>> virtualWorkGroupDataContents(virtualDispatchCnt);
+		core::vector<hlsl::uint32_t2> virtualWorkGroupDataContents(virtualDispatchCnt);
 
 		VkExtent3D currMipExtent = inputDepthPyramidMips[0]->getCreationParameters().image->getCreationParameters().extent;
-		virtualWorkGroupDataContents[0] = core::vector2d<uint32_t>(currMipExtent.width / static_cast<uint32_t>(config.workGroupSize), currMipExtent.height / static_cast<uint32_t>(config.workGroupSize));
+		virtualWorkGroupDataContents[0] = hlsl::uint32_t2(currMipExtent.width / static_cast<uint32_t>(config.workGroupSize), currMipExtent.height / static_cast<uint32_t>(config.workGroupSize));
 		outputDispatchData[0].globalWorkGroupSize = virtualWorkGroupDataContents[0];
 
 		outputDispatchData[0].pcData.mainDispatchFirstMipExtent = { currMipExtent.width, currMipExtent.height };
@@ -318,11 +318,11 @@ uint32_t DepthPyramidGenerator::createDescriptorSets(IVideoDriver* driver, core:
 			currMipExtent.width >>= (i % 2u == 0) ? maxMipCntForVirtualDispatch : maxMipCntForMainDispatch;
 			currMipExtent.height >>= (i % 2u == 0) ? maxMipCntForVirtualDispatch : maxMipCntForMainDispatch;
 
-			virtualWorkGroupDataContents[i].X = (currMipExtent.width + static_cast<uint32_t>(config.workGroupSize) - 1u) / static_cast<uint32_t>(config.workGroupSize);
-			virtualWorkGroupDataContents[i].Y = (currMipExtent.height + static_cast<uint32_t>(config.workGroupSize) - 1u) / static_cast<uint32_t>(config.workGroupSize);
+			virtualWorkGroupDataContents[i].x = (currMipExtent.width + static_cast<uint32_t>(config.workGroupSize) - 1u) / static_cast<uint32_t>(config.workGroupSize);
+			virtualWorkGroupDataContents[i].y = (currMipExtent.height + static_cast<uint32_t>(config.workGroupSize) - 1u) / static_cast<uint32_t>(config.workGroupSize);
 
-			assert(virtualWorkGroupDataContents[i].X);
-			assert(virtualWorkGroupDataContents[i].Y);
+			assert(virtualWorkGroupDataContents[i].x);
+			assert(virtualWorkGroupDataContents[i].y);
 
 			if (i % 2u == 0)
 			{
@@ -363,7 +363,7 @@ uint32_t DepthPyramidGenerator::createDescriptorSets(IVideoDriver* driver, core:
 		if(virtualDispatchCnt % 2u)
 			outputDispatchData[outputDsCnt - 1u].pcData.maxMetaZLayerCnt = 1u;
 
-		virtualWorkGroupData = driver->createFilledDeviceLocalBufferOnDedMem(sizeof(core::vector2d<uint32_t>) * virtualWorkGroupDataContents.size(), virtualWorkGroupDataContents.data());
+		virtualWorkGroupData = driver->createFilledDeviceLocalBufferOnDedMem(sizeof(hlsl::uint32_t2) * virtualWorkGroupDataContents.size(), virtualWorkGroupDataContents.data());
 	}
 
 	uint32_t mipLvlsRemaining = mipCnt;
@@ -454,7 +454,7 @@ void DepthPyramidGenerator::generateMipMaps(const core::smart_refctd_ptr<IGPUIma
 	m_driver->bindComputePipeline(ppln.get());
 	m_driver->pushConstants(ppln->getLayout(), ISpecializedShader::ESS_COMPUTE, 0u, sizeof(nbl_glsl_depthPyramid_PushConstantsData), &dispatchData.pcData);
 
-	m_driver->dispatch(dispatchData.globalWorkGroupSize.X, dispatchData.globalWorkGroupSize.Y, 1u);
+	m_driver->dispatch(dispatchData.globalWorkGroupSize.x, dispatchData.globalWorkGroupSize.y, 1u);
 
 	if (issueDefaultBarrier)
 		defaultBarrier();

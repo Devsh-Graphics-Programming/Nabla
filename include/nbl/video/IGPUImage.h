@@ -7,8 +7,6 @@
 
 #include "nbl/asset/IImage.h"
 
-#include "dimension2d.h"
-
 #include "nbl/video/IGPUBuffer.h"
 
 
