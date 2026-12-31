@@ -5,11 +5,10 @@
 #define _NBL_ASSET_I_ACCELERATION_STRUCTURE_H_INCLUDED_
 
 
-#include "aabbox3d.h"
-
 #include <compare>
 
 #include "nbl/builtin/hlsl/cpp_compat/matrix.hlsl"
+#include "nbl/builtin/hlsl/shapes/aabb.hlsl"
 
 #include "nbl/asset/ECommonEnums.h"
 #include "nbl/asset/IDescriptor.h"
@@ -155,7 +154,9 @@ class IBottomLevelAccelerationStructure : public IAccelerationStructure
 			core::bitflag<GEOMETRY_FLAGS>			geometryFlags = GEOMETRY_FLAGS::NONE;
 		};
 		// For filling the AABB data buffers
-		using AABB_t = core::aabbox3d<float>;
+		using AABB_t = hlsl::shapes::AABB<3,hlsl::float32_t>;
+		// must match `VkAabbPositionsKHR`
+		static_assert(sizeof(AABB_t)==sizeof(hlsl::float32_t)*6);
 
 	protected:
 		using base_build_flags_t = IAccelerationStructure::BUILD_FLAGS;

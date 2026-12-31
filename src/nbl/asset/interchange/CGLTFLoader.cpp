@@ -1562,10 +1562,10 @@ using namespace nbl::asset;
 							inverseBindPoseBinding.offset = skin.inverseBindPose.offset;
 
 							SBufferBinding<ICPUBuffer> jointAABBBufferBinding;
-							jointAABBBufferBinding.buffer = asset::ICPUBuffer::create({ jointCount*sizeof(core::aabbox3df) });
+							jointAABBBufferBinding.buffer = asset::ICPUBuffer::create({ jointCount*sizeof(hlsl::shapes::AABB<3,hlsl::float32_t>) });
 							jointAABBBufferBinding.offset = 0u;
 
-							auto* aabbPtr = reinterpret_cast<core::aabbox3df*>(jointAABBBufferBinding.buffer->getPointer());
+							auto* aabbPtr = reinterpret_cast<hlsl::shapes::AABB<3,hlsl::float32_t>*>(jointAABBBufferBinding.buffer->getPointer());
 							meshbuffer->setSkin(std::move(inverseBindPoseBinding),std::move(jointAABBBufferBinding),jointCount,meshbuffer->deduceMaxJointsPerVertex());
 							nbl::asset::IMeshManipulator::calculateBoundingBox(meshbuffer.get(),aabbPtr);
 						}

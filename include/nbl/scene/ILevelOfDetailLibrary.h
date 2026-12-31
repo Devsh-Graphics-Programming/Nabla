@@ -75,10 +75,10 @@ class ILevelOfDetailLibrary : public virtual core::IReferenceCounted
 				std::fill_n(aabbMin,3u,FLT_MAX);
 				std::fill_n(aabbMax,3u,-FLT_MAX);
 			}
-			LoDTableInfo(const uint32_t lodLevelCount, const core::aabbox3df& aabb) : levelCount(lodLevelCount)
+			LoDTableInfo(const uint32_t lodLevelCount, const hlsl::shapes::AABB<3,hlsl::float32_t>& aabb) : levelCount(lodLevelCount)
 			{
-				std::copy_n(&aabb.MinEdge.X,3u,aabbMin);
-				std::copy_n(&aabb.MaxEdge.X,3u,aabbMax);
+				std::copy_n(&aabb.minVx.x,3u,aabbMin);
+				std::copy_n(&aabb.maxVx.x,3u,aabbMax);
 			}
 
 			static inline uint32_t getSizeInAlignmentUnits(uint32_t levelCount)
@@ -106,7 +106,7 @@ class ILevelOfDetailLibrary : public virtual core::IReferenceCounted
 				DrawcallInfo() : aabb(), drawcallDWORDOffset(video::IDrawIndirectAllocator::invalid_draw_range_begin) {}
 				DrawcallInfo(const uint32_t _drawcallDWORDOffset)
 					: aabb(), drawcallDWORDOffset(_drawcallDWORDOffset) {}
-				DrawcallInfo(const uint32_t _drawcallDWORDOffset, const core::aabbox3df& _aabb)
+				DrawcallInfo(const uint32_t _drawcallDWORDOffset, const hlsl::shapes::AABB<3,hlsl::float32_t>& _aabb)
 					: aabb(_aabb), drawcallDWORDOffset(_drawcallDWORDOffset) {}
 
 			private:

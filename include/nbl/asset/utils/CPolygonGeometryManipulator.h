@@ -498,13 +498,13 @@ class NBL_API2 CPolygonGeometryManipulator
 		static float DistanceToPlane(core::vectorSIMDf InPoint, core::vectorSIMDf PlanePoint, core::vectorSIMDf PlaneNormal);
 
 		//! Calculates bounding box of the meshbuffer
-		static inline core::aabbox3df calculateBoundingBox(
-			const ICPUMeshBuffer* meshbuffer, core::aabbox3df* outJointAABBs=nullptr,
+		static inline hlsl::shapes::AABB<3,hlsl::float32_t> calculateBoundingBox(
+			const ICPUMeshBuffer* meshbuffer, hlsl::shapes::AABB<3,hlsl::float32_t>* outJointAABBs=nullptr,
 			uint32_t indexCountOverride=0u, const void* indexBufferOverride=nullptr,
 			E_INDEX_TYPE indexTypeOverride=static_cast<E_INDEX_TYPE>(~0u)
 		)
 		{
-			core::aabbox3df aabb(FLT_MAX,FLT_MAX,FLT_MAX,-FLT_MAX,-FLT_MAX,-FLT_MAX);
+			auto aabb = hlsl::shapes::AABB<3,hlsl::float32_t>::create();
 			if (!meshbuffer->getPipeline())
 				return aabb;
 			
@@ -554,7 +554,7 @@ class NBL_API2 CPolygonGeometryManipulator
 							{
 								core::vectorSIMDf boneSpacePos;
 								inverseBindPoses[jointID].transformVect(boneSpacePos,pos);
-								jointAABBs[jointID].addInternalPoint(boneSpacePos.getAsVector3df());
+								jointAABBs[jointID].addPoint(hlsl::float32_t3(boneSpacePos.x,boneSpacePos.y,boneSpacePos.z));
 								noJointInfluence = false;
 							}
 							weightRemainder -= weights[i];
@@ -562,7 +562,7 @@ class NBL_API2 CPolygonGeometryManipulator
 					}
 					
 					if (noJointInfluence)
-						aabb.addInternalPoint(pos.getAsVector3df());
+						aabb.addPoint(hlsl::float32_t3(pos.x,pos.y,pos.z));
 				}
 			};
 
