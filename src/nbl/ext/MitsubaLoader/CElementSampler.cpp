@@ -24,7 +24,7 @@ auto CElementSampler::compAddPropertyMap() -> AddPropertyMap<CElementSampler>
 					sampleCount = ceilf(sqrtf(sampleCount));
 					break;
 				case Type::LDSAMPLER:
-					//sampleCount = core::roundUpToPoT<int32_t>(sampleCount);
+					//sampleCount = hlsl::roundUpToPoT<int32_t>(sampleCount);
 					break;
 				default:
 					break;
