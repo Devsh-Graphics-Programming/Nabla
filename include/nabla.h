@@ -48,19 +48,11 @@
 // video lib (access to Graphics API, remote rendering, etc) [DEPENDS: asset, (optional) ui]
 #include "nbl/video/definitions.h"
 
-#include "aabbox3d.h"
-#include "vector2d.h"
-#include "vector3d.h"
 #include "nbl/builtin/hlsl/math/quaternions.hlsl"
-#include "position2d.h"
-#include "rect.h"
-#include "dimension2d.h"
 
 // TEST
 
 #include "splines.h"
-
-#include "SColor.h"
 
 // meta info
 #include "git_info.h"

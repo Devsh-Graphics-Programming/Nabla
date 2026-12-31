@@ -30,7 +30,6 @@
 #include "ISkinningStateManager.h"
 #include "IVideoCapabilityReporter.h"
 #include "IVideoDriver.h"
-#include "SColor.h"
 #include "SKeyMap.h"
 #include "splines.h"
 #include "vector2d.h"

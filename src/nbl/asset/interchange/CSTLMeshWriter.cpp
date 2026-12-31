@@ -6,7 +6,6 @@
 #include "nbl/system/IFile.h"
 
 #include "CSTLMeshWriter.h"
-#include "SColor.h"
 
 using namespace nbl;
 using namespace nbl::asset;
@@ -63,6 +62,12 @@ bool CSTLMeshWriter::writeAsset(system::IFile* _file, const SAssetWriteParams& _
 
 namespace
 {
+//! Creates a 16 bit A1R5G5B5 color with the alpha bit set
+inline uint16_t packRGB16(uint32_t r, uint32_t g, uint32_t b)
+{
+	return static_cast<uint16_t>(0x8000u | (r & 0xF8u) << 7 | (g & 0xF8u) << 2 | (b & 0xF8u) >> 3);
+}
+
 template <class I>
 inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& noIndices, system::IFile* file, uint32_t _colorVaid, IAssetWriter::SAssetWriteContext* context, size_t* fileOffset)
 {
@@ -98,7 +103,7 @@ inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& no
                     buffer->getAttribute(d, _colorVaid, idx[i]);
                     res[0] += d[0]; res[1] += d[1]; res[2] += d[2];
                 }
-                color = video::RGB16(res[0]/3, res[1]/3, res[2]/3);
+                color = packRGB16(res[0]/3, res[1]/3, res[2]/3);
             }
             else
             {
@@ -110,7 +115,7 @@ inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& no
                     res += d;
                 }
                 res /= 3.f;
-                color = video::RGB16(res.x, res.y, res.z);
+                color = packRGB16(res.x, res.y, res.z);
             }
         }
 

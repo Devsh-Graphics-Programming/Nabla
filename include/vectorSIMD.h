@@ -22,8 +22,6 @@
 
 #include "nbl/core/alloc/AlignedBase.h"
 #include "nbl/core/math/intutil.h"
-#include "vector2d.h"
-#include "vector3d.h"
 
 
 #define _NBL_VECTOR_ALIGNMENT _NBL_SIMD_ALIGNMENT // if this gets changed to non-16 it can and will break external code
@@ -31,11 +29,6 @@
 
 namespace nbl
 {
-
-namespace video
-{
-    class SColor;
-}
 
 namespace core
 {
@@ -462,25 +455,12 @@ namespace core
 		inline vectorSIMDf& set(float* const &array) {_mm_store_ps(pointer,_mm_loadu_ps(array)); return *this;}
 		//! FASTEST WAY TO SET VALUES, Address has to be aligned to 16bytes OR WILL CRASH
 		inline vectorSIMDf& set(float* const &array, bool ALIGNED) {_mm_store_ps(pointer,_mm_load_ps(array));}
-		//! normal set() like vector3df's, but for different dimensional vectors
+		//! normal set(), but for different dimensional vectors
 		inline vectorSIMDf& set(float nx, float ny, float nz, float nw) {_mm_store_ps(pointer,_mm_set_ps(nw,nz,ny,nx)); return *this;}
 		inline vectorSIMDf& set(float nx, float ny, float nz) {_mm_store_ps(pointer,_mm_set_ps(0.f,nz,ny,nx)); return *this;}
 		inline vectorSIMDf& set(float nx, float ny) {_mm_store_ps(pointer,_mm_set_ps(0.f,0.f,ny,nx)); return *this;}
 		inline vectorSIMDf& set(const vectorSIMDf& p) {_mm_store_ps(pointer,p.getAsRegister()); return *this;}
-		//! convert from vectorNdf types of irrlicht - it will read a few values past the range of the allocated memory but _mm_loadu_ps shouldnt have that kind of protection
-		inline vectorSIMDf& set(const vector3df &p) {_mm_store_ps(pointer,_mm_loadu_ps(&p.X)); makeSafe3D(); return *this;}
-		inline vectorSIMDf& set(const vector2df &p) {_mm_store_ps(pointer,_mm_loadu_ps(&p.X)); makeSafe2D(); return *this;}
 */
-        //! going directly from vectorSIMD to irrlicht types is safe cause vectorSIMDf is wider
-		inline vector2di& getAsVector2di(void) const
-		{
-		    return *((vector2di*)pointer);
-		}
-		inline vector3di& getAsVector3di(void) const
-		{
-		    return *((vector3di*)pointer);
-		}
-
         union
         {
             struct{
@@ -676,32 +656,11 @@ namespace core
 		inline vectorSIMDf& set(const float* array) {_mm_store_ps(pointer,_mm_loadu_ps(array)); return *this;}
 		//! FASTEST WAY TO SET VALUES, Address has to be aligned to 16bytes OR WILL CRASH
 		inline vectorSIMDf& set(const float* array, bool ALIGNED) {_mm_store_ps(pointer,_mm_load_ps(array)); return *this;}
-		//! normal set() like vector3df's, but for different dimensional vectors
+		//! normal set(), but for different dimensional vectors
 		inline vectorSIMDf& set(float nx, float ny, float nz, float nw) {_mm_store_ps(pointer,_mm_set_ps(nw,nz,ny,nx)); return *this;}
 		inline vectorSIMDf& set(float nx, float ny, float nz) {_mm_store_ps(pointer,_mm_set_ps(0.f,nz,ny,nx)); return *this;}
 		inline vectorSIMDf& set(float nx, float ny) {_mm_store_ps(pointer,_mm_set_ps(0.f,0.f,ny,nx)); return *this;}
 		inline vectorSIMDf& set(const vectorSIMDf& p) {_mm_store_ps(pointer,p.getAsRegister()); return *this;}
-		//! convert from vectorNdf types of irrlicht
-		inline vectorSIMDf& set(const vector3df &p) {_mm_store_ps(pointer,_mm_setr_ps(p.X,p.Y,p.Z,0.f)); return *this;}
-		inline vectorSIMDf& set(const vector2df &p) {_mm_store_ps(pointer,_mm_setr_ps(p.X,p.Y,0.f,0.f)); return *this;}
-
-        //! going directly from vectorSIMD to irrlicht types is safe cause vectorSIMDf is wider
-		inline vector2df& getAsVector2df(void)
-		{
-		    return *((vector2df*)pointer);
-		}
-		inline const vector2df& getAsVector2df(void) const
-		{
-		    return *((vector2df*)pointer);
-		}
-		inline vector3df& getAsVector3df(void)
-		{
-		    return *((vector3df*)pointer);
-		}
-		inline const vector3df& getAsVector3df(void) const
-		{
-		    return *((vector3df*)pointer);
-		}
 
 		inline void storeTo4Floats(float* out) const
 		{
@@ -762,20 +721,6 @@ namespace core
 
             _mm_maskmoveu_si128(_mm_castps_si128(xmm0.getAsRegister()),_mm_set_epi32(0,-1,-1,0),(char*)pointer);// only overwrites the X,Y elements of our vector
 		}
-
-        static inline vectorSIMDf fromSColor(const video::SColor &col)
-        {
-            vectorSIMDf retVal;
-
-            __m128i xmm0 = _mm_castps_si128(_mm_load_ss((float*)&col));
-            xmm0 = _mm_unpacklo_epi8(xmm0,_mm_setzero_si128());
-            xmm0 = _mm_unpacklo_epi16(xmm0,_mm_setzero_si128());
-            __m128 xmm1 = _mm_div_ps(_mm_cvtepi32_ps(xmm0),_mm_set_ps(255.f,255.f,255.f,255.f));
-            xmm1 = FAST_FLOAT_SHUFFLE(xmm1,_MM_SHUFFLE(3,0,1,2));
-            _mm_store_ps(retVal.pointer,xmm1);
-
-            return retVal;
-        }
 
 
         union
