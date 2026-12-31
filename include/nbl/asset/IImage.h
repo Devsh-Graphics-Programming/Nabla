@@ -622,7 +622,7 @@ class IImage : public virtual core::IReferenceCounted
 
 				auto minPt = hlsl::uint32_t3(off.x,off.y,off.z);
 				auto srcBlockDims = asset::getBlockDimensions(srcImage->getCreationParameters().format);
-				if ((minPt%srcBlockDims)!=zero)
+				if (hlsl::any((minPt%srcBlockDims)!=zero))
 				{
 					assert(false);
 					return false;
@@ -630,13 +630,11 @@ class IImage : public virtual core::IReferenceCounted
 
 				auto maxPt = hlsl::uint32_t3(ext.width,ext.height,ext.depth)+minPt;
 				auto srcMipSize = srcImage->getMipSize(it->srcSubresource.mipLevel);
-				for (uint32_t axis = 0; axis < 3; ++axis)
+				const auto pastEnd = hlsl::greater<hlsl::uint32_t3>{}(maxPt,srcMipSize);
+				if (hlsl::any(pastEnd || (maxPt!=srcMipSize && (maxPt%srcBlockDims)!=zero)))
 				{
-					if (maxPt[axis]>srcMipSize[axis] || (maxPt[axis]!=srcMipSize[axis] && maxPt[axis]%srcBlockDims[axis]!=0))
-					{
-						assert(false);
-						return false;
-					}
+					assert(false);
+					return false;
 				}
 #endif
 			}
