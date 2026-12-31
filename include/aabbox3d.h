@@ -6,7 +6,7 @@
 #ifndef __NBL_AABBOX_3D_H_INCLUDED__
 #define __NBL_AABBOX_3D_H_INCLUDED__
 
-#include "line3d.h"
+#include "vector3d.h"
 
 namespace nbl
 {
@@ -221,15 +221,6 @@ class aabbox3d // : public AllocationOverrideDefault ?
 		{
 			return (MinEdge.X <= other.MaxEdge.X && MinEdge.Y <= other.MaxEdge.Y && MinEdge.Z <= other.MaxEdge.Z &&
 				MaxEdge.X >= other.MinEdge.X && MaxEdge.Y >= other.MinEdge.Y && MaxEdge.Z >= other.MinEdge.Z);
-		}
-
-		//! Tests if the box intersects with a line
-		/** \param line: Line to test intersection with.
-		\return True if there is an intersection , else false. */
-		bool intersectsWithLine(const line3d<T>& line) const
-		{
-			return intersectsWithLine(line.getMiddle(), line.getVector().normalize(),
-					(T)(line.getLength() * 0.5));
 		}
 
 		//! Tests if the box intersects with a line
