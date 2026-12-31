@@ -9,7 +9,7 @@
 
 #include <compare>
 
-#include "nbl/builtin/hlsl/math/linalg/basic.hlsl"
+#include "nbl/builtin/hlsl/cpp_compat/matrix.hlsl"
 
 #include "nbl/asset/ECommonEnums.h"
 #include "nbl/asset/IDescriptor.h"
@@ -222,13 +222,13 @@ class ITopLevelAccelerationStructure : public IDescriptor, public IAccelerationS
 		template<typename blas_ref_t>
 		struct StaticInstance final
 		{
-			hlsl::float32_t3x4	transform = hlsl::math::linalg::identity<hlsl::float32_t3x4>();
+			hlsl::float32_t3x4	transform = hlsl::float32_t3x4();
 			Instance<blas_ref_t> base = {};
 		};
 		template<typename blas_ref_t>
 		struct MatrixMotionInstance final
 		{
-			hlsl::float32_t3x4 transform[2] = {hlsl::math::linalg::identity<hlsl::float32_t3x4>(),hlsl::math::linalg::identity<hlsl::float32_t3x4>()};
+			hlsl::float32_t3x4 transform[2] = {hlsl::float32_t3x4(),hlsl::float32_t3x4()};
 			Instance<blas_ref_t> base = {};
 		};
 		struct SRT

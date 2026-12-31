@@ -5,7 +5,7 @@
 #include <algorithm>
 #endif
 
-#include "nbl/builtin/hlsl/cpp_compat/basic.h"
+#include <nbl/builtin/hlsl/cpp_compat/basic.h>
 #include <nbl/builtin/hlsl/matrix_utils/matrix_traits.hlsl>
 #include <nbl/builtin/hlsl/concepts.hlsl>
 #include <nbl/builtin/hlsl/spirv_intrinsics/core.hlsl>

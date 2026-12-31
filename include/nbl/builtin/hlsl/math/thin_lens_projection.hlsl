@@ -4,8 +4,8 @@
 #ifndef __HLSL_VERSION
 #include "nbl/macros.h"
 #endif
-#include "nbl/builtin/hlsl/cpp_compat.hlsl"
-#include "nbl/builtin/hlsl/concepts.hlsl"
+#include <nbl/builtin/hlsl/cpp_compat.hlsl>
+#include <nbl/builtin/hlsl/concepts.hlsl>
 
 namespace nbl
 {
