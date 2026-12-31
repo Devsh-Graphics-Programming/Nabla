@@ -5,6 +5,7 @@
 #include "nbl/ext/MitsubaLoader/CShapeCreator.h"
 #include "nbl/ext/MitsubaLoader/PropertyElement.h"
 #include "nbl/ext/MitsubaLoader/ParserUtil.h"
+#include "nbl/builtin/hlsl/math/linalg/fast_affine.hlsl"
 
 namespace nbl { namespace ext { namespace MitsubaLoader {
 
@@ -52,8 +53,8 @@ core::smart_refctd_ptr<asset::ICPUMesh> CShapeCreator::createSphere(asset::IAsse
 			_assetManager->getMeshManipulator()->flipSurfaces(mesh->getMeshBuffer(i));
 	}
 
-	for (uint32_t row = 0; row < 3; ++row)
-		transform[row][3] += center[row];
+	const hlsl::float32_t3 translation(transform[0][3], transform[1][3], transform[2][3]);
+	hlsl::math::linalg::setTranslation(transform, translation + center);
 
 	return mesh;
 #endif
