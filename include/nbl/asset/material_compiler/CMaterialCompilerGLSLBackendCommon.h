@@ -316,7 +316,7 @@ public:
 		{
 			struct STextureOrConstant
 			{
-				void setConst(float f) { std::fill(constant, constant + 3, reinterpret_cast<uint32_t&>(f)); }
+				void setConst(float f) { std::fill(constant, constant + 3, hlsl::bit_cast<uint32_t>(f)); }
 				void setConst(const float* fv) { memcpy(constant, fv, sizeof(constant)); }
 				void setTexture(const VTID& _vtid, float _scale)
 				{
@@ -325,9 +325,7 @@ public:
 				}
 				hlsl::float32_t3 getConst() const
 				{
-					hlsl::float32_t3 ret;
-					memcpy(&ret, constant, sizeof(constant));
-					return ret;
+					return hlsl::bit_cast<hlsl::float32_t3>(constant);
 				}
 
 				union
