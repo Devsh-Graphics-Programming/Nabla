@@ -78,22 +78,19 @@ vector<T,N> promoted_mul(NBL_CONST_REF_ARG(matrix<T,N,M>) lhs, const vector<T,P>
     return retval;
 }
 
-template<typename T, uint32_t N>
+template<typename T, int N NBL_FUNC_REQUIRES(N == 3 || N == 4)
 inline void setRotation(NBL_REF_ARG(matrix<T, N, 4>) outMat, NBL_CONST_REF_ARG(math::quaternion<T>) quat)
 {
-	static_assert(N == 3 || N == 4);
 	matrix<T, 3, 3> mat = _static_cast<matrix<T, 3, 3> >(quat);
 
-	outMat[0] = mat[0];
-	outMat[1] = mat[1];
-	outMat[2] = mat[2];
+	outMat[0] = vector<T, 4>(mat[0], outMat[0].w);
+	outMat[1] = vector<T, 4>(mat[1], outMat[1].w);
+	outMat[2] = vector<T, 4>(mat[2], outMat[2].w);
 }
 
-template<typename T, uint32_t N>
+template<typename T, int N NBL_FUNC_REQUIRES(N == 3 || N == 4)
 inline void setTranslation(NBL_REF_ARG(matrix<T, N, 4>) outMat, NBL_CONST_REF_ARG(vector<T, 3>) translation)
 {
-	static_assert(N == 3 || N == 4);
-
 	outMat[0].w = translation.x;
 	outMat[1].w = translation.y;
 	outMat[2].w = translation.z;
