@@ -374,7 +374,7 @@ class CBlitImageFilter :
 			};
 			const std::span<const IImage::SBufferCopy> outRegions = outImg->getRegions(outMipLevel);
 			auto storeToImage = [policy,coverageSemantic,needsNormalization,outExtent,intermediateStorage,&sampler,outFormat,alphaRefValue,outData,intermediateStrides,alphaChannel,storeToTexel,outMipLevel,outOffset,outRegions,outImg,state](
-				const core::rational<int64_t>& coverage, const int axis, const hlsl::uint32_t4& outOffsetLayer
+				const hlsl::rational<int64_t>& coverage, const int axis, const hlsl::uint32_t4& outOffsetLayer
 			) -> void
 			{
 				assert(needsNormalization);
@@ -382,7 +382,7 @@ class CBlitImageFilter :
 				if (coverageSemantic) // little thing for the coverage adjustment trick suggested by developer of The Witness
 				{
 					const auto outputTexelCount = outExtent.width*outExtent.height*outExtent.depth;
-					const int64_t pixelsShouldPassCount = (coverage * core::rational<int64_t>(outputTexelCount)).getIntegerApprox();
+					const int64_t pixelsShouldPassCount = (coverage * hlsl::rational<int64_t>(outputTexelCount)).getIntegerApprox();
 					const int64_t pixelsShouldFailCount = outputTexelCount - pixelsShouldPassCount;
 
 					uint32_t* histograms = reinterpret_cast<uint32_t*>(state->scratchMemory + getScratchOffset(state, ESU_ALPHA_HISTOGRAM));
@@ -611,7 +611,7 @@ class CBlitImageFilter :
 					if (needsNormalization && lastPass)
 					{
 						state->normalization.finalize<value_t>();
-						storeToImage(core::rational<int64_t>(cvg_num,cvg_den),axis,outOffsetLayer);
+						storeToImage(hlsl::rational<int64_t>(cvg_num,cvg_den),axis,outOffsetLayer);
 					}
 				};
 				

@@ -70,7 +70,7 @@ class CFlattenRegionsImageFilter : public CImageFilter<CFlattenRegionsImageFilte
 				auto regions = core::make_refctd_dynamic_array<core::smart_refctd_dynamic_array<IImage::SBufferCopy> >(inParams.mipLevels);
 				size_t bufferSize = 0ull;
 				const TexelBlockInfo info(inParams.format);
-				const core::rational<size_t> bytesPerPixel = state->outImage->getBytesPerPixel();
+				const hlsl::rational<size_t> bytesPerPixel = state->outImage->getBytesPerPixel();
 				for (auto rit=regions->begin(); rit!=regions->end(); rit++)
 				{
 					auto mipLevel = static_cast<uint32_t>(std::distance(regions->begin(),rit));
@@ -86,7 +86,7 @@ class CFlattenRegionsImageFilter : public CImageFilter<CFlattenRegionsImageFilte
 					rit->imageExtent = { localExtent.x,localExtent.y,localExtent.z };
 					auto levelSize = info.roundToBlockSize(localExtent);
 					auto memsize = size_t(levelSize[0]*levelSize[1])*size_t(levelSize[2]*inParams.arrayLayers)*bytesPerPixel;
-					assert(memsize.getNumerator()%memsize.getDenominator()==0u);
+					assert(memsize.numerator%memsize.denominator==0u);
 					bufferSize += memsize.getIntegerApprox();
 				}
 				auto buffer = ICPUBuffer::create({ bufferSize });

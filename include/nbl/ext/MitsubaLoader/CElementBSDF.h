@@ -123,7 +123,7 @@ class CElementBSDF : public IElement
 
 		inline RoughSpecularBase(float defaultAlpha) : distribution(GGX), specularReflectance(1.f),
 			// union ignores ctors, and ctors are important to not try to free garbage strings
-			alphaU(core::nan<float>()), alphaV(core::nan<float>())
+			alphaU(hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN)), alphaV(hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN))
 		{
 			alpha = defaultAlpha;
 		}

@@ -11,6 +11,7 @@
 #include "nbl/core/declarations.h"
 #include "nbl/asset/format/EFormat.h"
 #include "nbl/builtin/hlsl/limits.hlsl"
+#include "nbl/builtin/hlsl/colorspace/OETF.hlsl"
 
 namespace nbl
 {
@@ -2230,17 +2231,17 @@ namespace asset
     {
         uint8_t* pix = reinterpret_cast<uint8_t*>(_pix);
         {
-            double inp = core::lin2srgb(_input[0]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[0]);
             inp *= 255.;
             pix[0] = static_cast<uint8_t>(inp);
         }
         {
-            double inp = core::lin2srgb(_input[1]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[1]);
             inp *= 255.;
             pix[1] = static_cast<uint8_t>(inp);
         }
         {
-            double inp = core::lin2srgb(_input[2]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[2]);
             inp *= 255.;
             pix[2] = static_cast<uint8_t>(inp);
         }
@@ -2251,17 +2252,17 @@ namespace asset
     {
         uint8_t* pix = reinterpret_cast<uint8_t*>(_pix);
         {
-            double inp = core::lin2srgb(_input[2]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[2]);
             inp *= 255.;
             pix[0] = static_cast<uint8_t>(inp);
         }
         {
-            double inp = core::lin2srgb(_input[1]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[1]);
             inp *= 255.;
             pix[1] = static_cast<uint8_t>(inp);
         }
         {
-            double inp = core::lin2srgb(_input[0]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[0]);
             inp *= 255.;
             pix[2] = static_cast<uint8_t>(inp);
         }
@@ -2274,21 +2275,21 @@ namespace asset
         {
             const uint32_t mask = 0xffULL;
             pix &= (~(mask << 0));
-            double inp = core::lin2srgb(_input[0]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[0]);
             inp *= 255.;
             pix |= ((uint64_t(inp) & mask) << 0);
         }
         {
             const uint32_t mask = 0xffULL;
             pix &= (~(mask << 8));
-            double inp = core::lin2srgb(_input[1]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[1]);
             inp *= 255.;
             pix |= ((uint64_t(inp) & mask) << 8);
         }
         {
             const uint32_t mask = 0xffULL;
             pix &= (~(mask << 16));
-            double inp = core::lin2srgb(_input[2]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[2]);
             inp *= 255.;
             pix |= ((uint64_t(inp) & mask) << 16);
         }
@@ -2307,21 +2308,21 @@ namespace asset
         {
             const uint32_t mask = 0xffULL;
             pix &= (~(mask << 0));
-            double inp = core::lin2srgb(_input[2]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[2]);
             inp *= 255.;
             pix |= ((uint64_t(inp) & mask) << 0);
         }
         {
             const uint32_t mask = 0xffULL;
             pix &= (~(mask << 8));
-            double inp = core::lin2srgb(_input[1]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[1]);
             inp *= 255.;
             pix |= ((uint64_t(inp) & mask) << 8);
         }
         {
             const uint32_t mask = 0xffULL;
             pix &= (~(mask << 16));
-            double inp = core::lin2srgb(_input[0]);
+            double inp = hlsl::colorspace::oetf::sRGB(_input[0]);
             inp *= 255.;
             pix |= ((uint64_t(inp) & mask) << 16);
         }
@@ -2346,7 +2347,7 @@ namespace asset
         inline void encode_r11g11b10f(void* _pix, const T* _input)
         {
             using fptr = uint32_t(*)(float);
-            fptr f[3]{ &core::to11bitFloat, &core::to11bitFloat, &core::to10bitFloat};
+            fptr f[3]{ &hlsl::to11bitFloat, &hlsl::to11bitFloat, &hlsl::to10bitFloat};
 
             uint32_t& pix = reinterpret_cast<uint32_t*>(_pix)[0];
             pix = 0u;

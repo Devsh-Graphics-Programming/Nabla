@@ -186,7 +186,7 @@ struct SPropertyElementData
 		uint8_t i = 0u;
 		if (type==Type::VECTOR)
 		while (i<4u)
-		if (core::isnan(vvalue[i]))
+		if (hlsl::isnan(vvalue[i]))
 			break;
 		return i;
 	}

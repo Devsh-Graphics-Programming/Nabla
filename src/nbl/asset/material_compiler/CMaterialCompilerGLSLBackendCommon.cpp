@@ -1405,7 +1405,7 @@ auto CMaterialCompilerGLSLBackendCommon::compile(SContext* _ctx, IR* _ir, E_GENE
 
 	for (auto& p : res.paramConstants)
 	{
-		const hlsl::float32_t3 nan = hlsl::float32_t3(core::nan<float>());
+		const hlsl::float32_t3 nan = hlsl::float32_t3(hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN));
 		p = std::make_pair(true, nan);
 	}
 
@@ -1435,7 +1435,7 @@ auto CMaterialCompilerGLSLBackendCommon::compile(SContext* _ctx, IR* _ir, E_GENE
 					const auto& data = res.bsdfData[ix];
 					const auto& param = data.common.param[i];
 					const auto constant = param.getConst();
-					if (!core::isnan(res.paramConstants[i].second.x))
+					if (!hlsl::isnan(res.paramConstants[i].second.x))
 						res.paramConstants[i].first = res.paramConstants[i].first && (res.paramConstants[i].second == constant).all();
 					res.paramConstants[i].second = constant;
 				}

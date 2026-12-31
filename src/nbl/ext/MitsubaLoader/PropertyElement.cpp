@@ -93,7 +93,7 @@ std::optional<SNamedPropertyElement> CPropertyElementManager::createPropertyData
 		case SPropertyElementData::Type::RGB:
 			FAIL_IF_ATTRIBUTE_NULL(0u)
 			result.vvalue = retrieveVector(desiredAttributes[0],logger);
-			if (core::isnan(result.vvalue[0]))
+			if (hlsl::isnan(result.vvalue[0]))
 			{
 				printFailure(0);
 				return {};
@@ -103,24 +103,22 @@ std::optional<SNamedPropertyElement> CPropertyElementManager::createPropertyData
 			FAIL_IF_ATTRIBUTE_NULL(0u)
 			{
 				result.vvalue = retrieveVector(desiredAttributes[0],logger);
-				if (core::isnan(result.vvalue[0]))
+				if (hlsl::isnan(result.vvalue[0]))
 				{
 					result.vvalue = retrieveHex(desiredAttributes[0],logger);
-					if (core::isnan(result.vvalue[0]))
+					if (hlsl::isnan(result.vvalue[0]))
 					{
 						printFailure(0);
 						return {};
 					}
 				}
-				// TODO: make this compile in C++ and replace the for loop below
-				//result.vvalue.xyz = hlsl::colorspace::eotf::sRGB(result.vvalue.xyz);
 				for (auto i=0; i<3u; i++)
-					result.vvalue[i] = core::srgb2lin(result.vvalue[i]);
+					result.vvalue[i] = hlsl::colorspace::eotf::sRGB(result.vvalue[i]);
 				result.type = SPropertyElementData::Type::RGB; // now its an RGB value
 			}
 			break;
 		case SPropertyElementData::Type::VECTOR:
-			result.vvalue = hlsl::float32_t4(core::nan<float>());
+			result.vvalue = hlsl::float32_t4(hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN));
 			for (auto i=0u; i<4u; i++)
 			{
 				if (desiredAttributes[i])
@@ -139,7 +137,7 @@ std::optional<SNamedPropertyElement> CPropertyElementManager::createPropertyData
 			}
 			break;
 		case SPropertyElementData::Type::POINT:
-			result.vvalue = hlsl::float32_t4(0.f,0.f,0.f,core::nan<float>());
+			result.vvalue = hlsl::float32_t4(0.f,0.f,0.f,hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN));
 			for (auto i=0u; i<3u; i++)
 			{
 				if (desiredAttributes[i])
@@ -165,7 +163,7 @@ std::optional<SNamedPropertyElement> CPropertyElementManager::createPropertyData
 					return {};
 				}
 				result.vvalue = retrieveVector(data,logger); // TODO: convert between mitsuba spectral buckets and Rec. 709
-				if (core::isnan(result.vvalue[0]))
+				if (hlsl::isnan(result.vvalue[0]))
 				{
 					printFailure(0);
 					return {};
@@ -178,7 +176,7 @@ std::optional<SNamedPropertyElement> CPropertyElementManager::createPropertyData
 		case SPropertyElementData::Type::MATRIX:
 			FAIL_IF_ATTRIBUTE_NULL(0u)
 			result.mvalue = retrieveMatrix(desiredAttributes[0],logger);
-			if (core::isnan(result.mvalue[0][0]))
+			if (hlsl::isnan(result.mvalue[0][0]))
 			{
 				printFailure(0);
 				return {};
@@ -201,7 +199,7 @@ std::optional<SNamedPropertyElement> CPropertyElementManager::createPropertyData
 				if (desiredAttributes[i+1])
 					axis[i] = atof(desiredAttributes[i+1]);
 				axis = hlsl::normalize(axis);
-				if (core::isnan(axis.x))
+				if (hlsl::isnan(axis.x))
 				{
 					invalidXMLFileStructure(logger,"Invalid element, name:\'"+result.name+"\' Axis can't be (0,0,0)");
 					return {};
@@ -232,21 +230,21 @@ std::optional<SNamedPropertyElement> CPropertyElementManager::createPropertyData
 			result.mvalue = hlsl::float32_t4x4(1.f);
 			{
 				const hlsl::float32_t3 origin = retrieveVector(desiredAttributes[0u],logger).xyz;
-				if (core::isnan(origin.x))
+				if (hlsl::isnan(origin.x))
 				{
 					printFailure(0);
 					return {};
 				}
 				const hlsl::float32_t3 target = retrieveVector(desiredAttributes[1u],logger).xyz;
-				if (core::isnan(target.x))
+				if (hlsl::isnan(target.x))
 				{
 					printFailure(1);
 					return {};
 				}
-				auto up = hlsl::float32_t3(core::nan<float>());
+				auto up = hlsl::float32_t3(hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN));
 				if (desiredAttributes[2u])
 					up = retrieveVector(desiredAttributes[2u],logger).xyz;
-				if (core::isnan(up.x))
+				if (hlsl::isnan(up.x))
 				{
 					up = hlsl::float32_t3(0.f);
 					const auto viewDirection = target - origin;
@@ -310,7 +308,7 @@ hlsl::float32_t4x4 CPropertyElementManager::retrieveMatrix(const std::string_vie
 		float f = std::numeric_limits<float>::quiet_NaN();
 		ss >> f;
 
-		if (core::isnan(f))
+		if (hlsl::isnan(f))
 		{
 			invalidXMLFileStructure(logger,"Invalid matrix specified.");
 			matrixData[0][0] = f;

@@ -7,6 +7,7 @@
 
 #include "CSTLMeshWriter.h"
 #include "nbl/asset/format/encodePixels.h"
+#include "nbl/builtin/hlsl/shapes/triangle.hlsl"
 
 using namespace nbl;
 using namespace nbl::asset;
@@ -117,17 +118,17 @@ inline void writeFacesBinary(const asset::ICPUMeshBuffer* buffer, const bool& no
             }
         }
 
-		hlsl::float32_t3 normal = hlsl::normalize(hlsl::cross(hlsl::float32_t3(v[1] - v[0]), hlsl::float32_t3(v[2] - v[0])));
 		hlsl::float32_t3 vertex1 = hlsl::float32_t3(v[2]);
 		hlsl::float32_t3 vertex2 = hlsl::float32_t3(v[1]);
 		hlsl::float32_t3 vertex3 = hlsl::float32_t3(v[0]);
+		hlsl::float32_t3 normal = hlsl::shapes::util::triangleNormal(vertex3, vertex2, vertex1);
 
 		auto flipVectors = [&]()
 		{
 			vertex1.x = -vertex1.x;
 			vertex2.x = -vertex2.x;
 			vertex3.x = -vertex3.x;
-			normal = hlsl::normalize(hlsl::cross(vertex2 - vertex1, vertex3 - vertex1));
+			normal = hlsl::shapes::util::triangleNormal(vertex1, vertex2, vertex3);
 		};
 
 		if (!(context->params.flags & E_WRITER_FLAGS::EWF_MESH_IS_RIGHT_HANDED))
@@ -374,7 +375,7 @@ void CSTLMeshWriter::writeFaceText(
 	hlsl::float32_t3 vertex1 = hlsl::float32_t3(v3);
 	hlsl::float32_t3 vertex2 = hlsl::float32_t3(v2);
 	hlsl::float32_t3 vertex3 = hlsl::float32_t3(v1);
-	hlsl::float32_t3 normal = hlsl::normalize(hlsl::cross(vertex2 - vertex1, vertex3 - vertex1));
+	hlsl::float32_t3 normal = hlsl::shapes::util::triangleNormal(vertex1, vertex2, vertex3);
 	std::string tmp;
 
 	auto flipVectors = [&]()
@@ -382,7 +383,7 @@ void CSTLMeshWriter::writeFaceText(
 		vertex1.x = -vertex1.x;
 		vertex2.x = -vertex2.x;
 		vertex3.x = -vertex3.x;
-		normal = hlsl::normalize(hlsl::cross(vertex2 - vertex1, vertex3 - vertex1));
+		normal = hlsl::shapes::util::triangleNormal(vertex1, vertex2, vertex3);
 	};
 	
 	if (!(context->writeContext.params.flags & E_WRITER_FLAGS::EWF_MESH_IS_RIGHT_HANDED))

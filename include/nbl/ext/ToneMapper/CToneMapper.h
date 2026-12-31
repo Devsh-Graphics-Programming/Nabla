@@ -200,7 +200,7 @@ class CToneMapper : public core::IReferenceCounted, public core::InterfaceUnmova
 			const std::tuple<asset::E_FORMAT,asset::E_COLOR_PRIMARIES,asset::ELECTRO_OPTICAL_TRANSFER_FUNCTION>& inputColorSpace,
 			const std::tuple<asset::E_FORMAT,asset::E_COLOR_PRIMARIES,asset::OPTICO_ELECTRICAL_TRANSFER_FUNCTION>& outputColorSpace,
 			E_OPERATOR _operator,
-			bool usingLumaMeter=false, LumaMeter::CLumaMeter::E_METERING_MODE meterMode=LumaMeter::CLumaMeter::EMM_COUNT, float minLuma=core::nan<float>(), float maxLuma=core::nan<float>(),
+			bool usingLumaMeter=false, LumaMeter::CLumaMeter::E_METERING_MODE meterMode=LumaMeter::CLumaMeter::EMM_COUNT, float minLuma=hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN), float maxLuma=hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN),
 			bool usingTemporalAdaptation=false
 		);
 

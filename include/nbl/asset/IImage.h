@@ -655,7 +655,7 @@ class IImage : public virtual core::IReferenceCounted
 		}
 
 		//! Returns bits per pixel.
-		inline core::rational<uint32_t> getBytesPerPixel() const
+		inline hlsl::rational<uint32_t> getBytesPerPixel() const
 		{
 			return asset::getBytesPerPixel(m_creationParams.format);
 		}
@@ -676,13 +676,13 @@ class IImage : public virtual core::IReferenceCounted
 		//! Returns image data size in bytes
 		inline size_t getImageDataSizeInBytes() const
 		{
-			core::rational<size_t> bytesPerPixel = getBytesPerPixel();
+			hlsl::rational<size_t> bytesPerPixel = getBytesPerPixel();
 			size_t memreq = 0ull;
 			for (uint32_t i=0u; i<m_creationParams.mipLevels; i++)
 			{
 				auto levelSize = info.roundToBlockSize(getMipSize(i));
 				auto memsize = size_t(levelSize[0]*levelSize[1])*size_t(levelSize[2]*m_creationParams.arrayLayers)*bytesPerPixel;
-				assert(memsize.getNumerator() % memsize.getDenominator() == 0u);
+				assert(memsize.numerator % memsize.denominator == 0u);
 				memreq += memsize.getIntegerApprox();
 			}
 			return memreq;

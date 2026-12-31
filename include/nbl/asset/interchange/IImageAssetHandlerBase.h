@@ -87,7 +87,7 @@ class IImageAssetHandlerBase : public virtual core::IReferenceCounted
 				auto newRegions = core::make_refctd_dynamic_array<core::smart_refctd_dynamic_array<ICPUImage::SBufferCopy>>(newImageParams.mipLevels);
 				size_t bufferSize = 0u;
 				const TexelBlockInfo info(newImageParams.format);
-				const core::rational<size_t> bytesPerPixel = asset::getBytesPerPixel(newImageParams.format);
+				const hlsl::rational<size_t> bytesPerPixel = asset::getBytesPerPixel(newImageParams.format);
 				for (auto i = 0; i < newMipCount; i++)
 				{
 					auto& region = newRegions->operator[](i);
@@ -106,7 +106,7 @@ class IImageAssetHandlerBase : public virtual core::IReferenceCounted
 					region.bufferImageHeight = levelSize.y;
 
 					auto memsize = size_t(levelSize[0] * levelSize[1]) * size_t(levelSize[2] * newImageParams.arrayLayers) * bytesPerPixel;
-					assert(memsize.getNumerator() % memsize.getDenominator() == 0u);
+					assert(memsize.numerator % memsize.denominator == 0u);
 					bufferSize += memsize.getIntegerApprox();
 				}
 

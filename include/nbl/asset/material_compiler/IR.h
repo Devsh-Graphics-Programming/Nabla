@@ -93,7 +93,7 @@ class IR : public core::IReferenceCounted
             template <typename type_of_const>
             union SParameter
             {
-                inline SParameter() : texture{nullptr,nullptr,core::nan<float>()} {}
+                inline SParameter() : texture{nullptr,nullptr,hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN)} {}
                 inline SParameter(const type_of_const& c) : SParameter()
                 {
                     *this = c;
@@ -118,7 +118,7 @@ class IR : public core::IReferenceCounted
                     *this = std::move(other);
                 }
 
-                inline bool isConstant() const {return core::isnan<float>(texture.scale);}
+                inline bool isConstant() const {return hlsl::isnan<float>(texture.scale);}
                 inline ~SParameter()
                 {
                     if (!isConstant())
@@ -131,7 +131,7 @@ class IR : public core::IReferenceCounted
                     if (!isConstant())
                         texture.~STextureSource();
                     constant = c;
-                    texture.scale = core::nan<float>();
+                    texture.scale = hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
 
                     return *this;
                 }

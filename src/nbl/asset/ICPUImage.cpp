@@ -70,7 +70,7 @@ public:
 					const auto levelSize = info.roundToBlockSize(mipExtent);
 					const auto memsize = levelSize[0] * levelSize[1] * levelSize[2] * parameters.arrayLayers * bytesPerPixel;
 
-					assert(memsize.getNumerator() % memsize.getDenominator() == 0u);
+					assert(memsize.numerator % memsize.denominator == 0u);
 					bufferSize += memsize.getIntegerApprox();
 				}
 			}
@@ -176,7 +176,7 @@ public:
 					auto levelSize = info.roundToBlockSize(localExtent);
 					auto memsize = levelSize[0] * levelSize[1] * levelSize[2] * parameters.arrayLayers * bytesPerPixel;
 
-					assert(memsize.getNumerator() % memsize.getDenominator() == 0u);
+					assert(memsize.numerator % memsize.denominator == 0u);
 					bufferSize += memsize.getIntegerApprox();
 				}
 			}

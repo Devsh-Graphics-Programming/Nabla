@@ -30,7 +30,7 @@ class CDerivativeMapCreator
 	private:
 		static inline asset::E_FORMAT getRGformat(asset::E_FORMAT f)
 		{
-			const uint32_t bytesPerChannel = (getBytesPerPixel(f) * core::rational(1, getFormatChannelCount(f))).getIntegerApprox();
+			const uint32_t bytesPerChannel = (getBytesPerPixel(f) * hlsl::rational(1, getFormatChannelCount(f))).getIntegerApprox();
 
 			switch (bytesPerChannel)
 			{

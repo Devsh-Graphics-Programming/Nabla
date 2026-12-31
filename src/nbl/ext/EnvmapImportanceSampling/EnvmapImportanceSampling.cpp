@@ -327,7 +327,7 @@ bool EnvmapImportanceSampling::computeWarpMap(const float envMapRegularizationFa
 		const float directionality = hlsl::length(avgDir);
 		std::cout << "Final Luminance Directionality = " << directionality << std::endl;
 		// the only reason why we'd get a NaN would be because there's literally 0 luminance in the image
-		return core::isnan(directionality) ? 0.f:directionality;
+		return hlsl::isnan(directionality) ? 0.f:directionality;
 	}();
 
 	const float regularizationFactor = hlsl::min(envMapRegularizationFactor*directionalityMetric,envMapRegularizationFactor);
@@ -379,7 +379,7 @@ bool EnvmapImportanceSampling::computeWarpMap(const float envMapRegularizationFa
 			if (unallocatedSize)
 			{
 				os::Printer::log("Could not download the last luma mip map level from the GPU!", ELL_ERROR);
-				return core::nan<float>();
+				return hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
 			}
 		}
 
@@ -396,7 +396,7 @@ bool EnvmapImportanceSampling::computeWarpMap(const float envMapRegularizationFa
 			{
 				os::Printer::log("Could not download the last luma mip map level from the GPU! Fence not Signalled!", ELL_ERROR);
 				downloadStagingArea->multi_free(1u,&address,&size,nullptr);
-				return core::nan<float>();
+				return hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
 			}
 			// then invalidate the CPU cache of the mapping
 			if (downloadStagingArea->needsManualFlushOrInvalidate())

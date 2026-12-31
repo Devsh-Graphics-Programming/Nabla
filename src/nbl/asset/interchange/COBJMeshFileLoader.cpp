@@ -310,8 +310,8 @@ asset::SAssetBundle COBJMeshFileLoader::loadAsset(system::IFile* _file, const as
                 }
 				else
                 {
-					v.uv[0] = core::nan<float>();
-					v.uv[1] = core::nan<float>();
+					v.uv[0] = hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
+					v.uv[1] = hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
                 }
                 //set normal
 				if ( -1 != Idx[2] )
@@ -403,7 +403,7 @@ asset::SAssetBundle COBJMeshFileLoader::loadAsset(system::IFile* _file, const as
 			submeshes[i]->setIndexBufferBinding({ixBufOffset,nullptr});
             ixBufOffset += indices[i].size()*4ull;
 
-            const uint32_t hasUV = !core::isnan(vertices[indices[i][0]].uv[0]);
+            const uint32_t hasUV = !hlsl::isnan(vertices[indices[i][0]].uv[0]);
 			using namespace std::string_literals;
 			_params.logger.log("Has UV: "s + (hasUV ? "YES":"NO"), system::ILogger::ELL_DEBUG);
 			// search in loaded

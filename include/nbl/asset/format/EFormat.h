@@ -8,8 +8,8 @@
 #include <cstdint>
 #include <type_traits>
 #include "BuildConfigOptions.h"
-#include "nbl/core/math/rational.h"
-#include "nbl/core/math/colorutil.h"
+#include "nbl/builtin/hlsl/math/rational.hlsl"
+#include "nbl/builtin/hlsl/colorspace/EOTF.hlsl"
 #include "nbl/builtin/hlsl/cpp_compat/intrinsics.hlsl"
 
 namespace nbl::core
@@ -688,7 +688,7 @@ struct TexelBlockInfo
         uint32_t blockByteSize;
 };
 
-inline core::rational<uint32_t> getBytesPerPixel(asset::E_FORMAT _fmt)
+inline hlsl::rational<uint32_t> getBytesPerPixel(asset::E_FORMAT _fmt)
 {
     auto dims = getBlockDimensions(_fmt);
     return { getTexelOrBlockBytesize(_fmt), dims[0]*dims[1]*dims[2] };
@@ -1766,7 +1766,7 @@ inline value_type getFormatMaxValue(E_FORMAT format, uint32_t channel)
         default: break;
         }
 
-        auto bytesPerChannel = (getBytesPerPixel(format)*core::rational(1,getFormatChannelCount(format))).getIntegerApprox();
+        auto bytesPerChannel = (getBytesPerPixel(format)*hlsl::rational(1,getFormatChannelCount(format))).getIntegerApprox();
         if (_signed)
         {
             switch (bytesPerChannel)
@@ -1813,7 +1813,7 @@ inline value_type getFormatMaxValue(E_FORMAT format, uint32_t channel)
             default: break;
         }
 
-        auto bytesPerChannel = (getBytesPerPixel(format)*core::rational(1,getFormatChannelCount(format))).getIntegerApprox();
+        auto bytesPerChannel = (getBytesPerPixel(format)*hlsl::rational(1,getFormatChannelCount(format))).getIntegerApprox();
         switch (bytesPerChannel)
         {
             case 2u: return 65504;
@@ -1841,7 +1841,7 @@ inline value_type getFormatMinValue(E_FORMAT format, uint32_t channel)
         default: break;
         }
 
-        auto bytesPerChannel = (getBytesPerPixel(format)*core::rational(1,getFormatChannelCount(format))).getIntegerApprox();
+        auto bytesPerChannel = (getBytesPerPixel(format)*hlsl::rational(1,getFormatChannelCount(format))).getIntegerApprox();
         switch (bytesPerChannel)
         {
         case 1u: return SCHAR_MIN;
@@ -1863,7 +1863,7 @@ inline value_type getFormatMinValue(E_FORMAT format, uint32_t channel)
         default: break;
         }
 
-        auto bytesPerChannel = (getBytesPerPixel(format)*core::rational(1,getFormatChannelCount(format))).getIntegerApprox();
+        auto bytesPerChannel = (getBytesPerPixel(format)*hlsl::rational(1,getFormatChannelCount(format))).getIntegerApprox();
         switch (bytesPerChannel)
         {
         case 2u: return -65504;
@@ -1889,7 +1889,7 @@ inline value_type getFormatPrecision(E_FORMAT format, uint32_t channel, value_ty
     {
         if (channel==3u)
             return 1.0/255.0;
-        return core::srgb2lin(value+1.0/255.0)-core::srgb2lin(value);
+        return hlsl::colorspace::eotf::sRGB(double(value)+1.0/255.0)-hlsl::colorspace::eotf::sRGB(double(value));
     }
     else if (isNormalizedFormat(format))
     {
@@ -1916,7 +1916,7 @@ inline value_type getFormatPrecision(E_FORMAT format, uint32_t channel, value_ty
         default: break;
         }
 
-        auto bytesPerChannel = (getBytesPerPixel(format)*core::rational(1,getFormatChannelCount(format))).getIntegerApprox();
+        auto bytesPerChannel = (getBytesPerPixel(format)*hlsl::rational(1,getFormatChannelCount(format))).getIntegerApprox();
         switch (bytesPerChannel)
         {
         case 1u:
@@ -1950,7 +1950,7 @@ inline value_type getFormatPrecision(E_FORMAT format, uint32_t channel, value_ty
             }
             default: break;
         }
-        auto bytesPerChannel = (getBytesPerPixel(format)*core::rational(1,getFormatChannelCount(format))).getIntegerApprox();
+        auto bytesPerChannel = (getBytesPerPixel(format)*hlsl::rational(1,getFormatChannelCount(format))).getIntegerApprox();
         switch (bytesPerChannel)
         {
             case 2u:

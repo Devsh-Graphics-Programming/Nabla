@@ -54,7 +54,7 @@ class IAnimationLibrary : public virtual core::IReferenceCounted
 
 				inline hlsl::float32_t4 getScale() const
 				{
-					return hlsl::float32_t4(core::nan<float>()); // TODO: decode from RGB18E7S3
+					return hlsl::float32_t4(hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN)); // TODO: decode from RGB18E7S3
 				}
 
 			private:

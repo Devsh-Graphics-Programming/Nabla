@@ -82,7 +82,7 @@ class CChannelIndependentWeightFunction1D final
 				default:
 					break;
 			}
-			return core::nan<float>();
+			return hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
 		}
 
 		inline float getMinSupport() const { return m_minSupport; }

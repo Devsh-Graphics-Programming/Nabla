@@ -1,10 +1,11 @@
 #ifndef _NBL_ASSET_MATH_FUNCTIONS_H_INCLUDED_
 #define _NBL_ASSET_MATH_FUNCTIONS_H_INCLUDED_
 
+#include <cmath>
 #include <limits>
 #include <cstdint>
-#include "nbl/core/math/floatutil.h"
-#include "nbl/core/math/glslFunctions.h"
+#include "nbl/builtin/hlsl/bit.hlsl"
+#include "nbl/builtin/hlsl/limits.hlsl"
 
 // move later if its useful for anything else
 namespace nbl::core::impl
@@ -60,7 +61,7 @@ struct SDiracFunction final
 		if constexpr (derivative == 0)
 			return std::numeric_limits<double>::infinity();
 		else
-			return core::nan<double>();
+			return hlsl::bit_cast<double>(hlsl::numeric_limits<double>::quiet_NaN);
 	}
 };
 
@@ -80,7 +81,7 @@ struct SBoxFunction final
 			if constexpr (derivative == 0)
 				return 1.0;
 			else
-				return core::nan<double>(); // a bit overkill, but better people don't cut themselves
+				return hlsl::bit_cast<double>(hlsl::numeric_limits<double>::quiet_NaN); // a bit overkill, but better people don't cut themselves
 		}
 		return 0.0;
 	}
@@ -103,7 +104,7 @@ struct STriangleFunction final
 			if constexpr (derivative == 0)
 				return 1.0 - hlsl::abs(x);
 			else
-				return core::nan<double>(); // a bit overkill, but better people don't cut themselves
+				return hlsl::bit_cast<double>(hlsl::numeric_limits<double>::quiet_NaN); // a bit overkill, but better people don't cut themselves
 		}
 		return 0.0;
 	}
@@ -232,24 +233,49 @@ struct SKaiserFunction final
 			if constexpr (derivative == 0)
 			{
 				const auto PI = hlsl::numbers::pi<double>;
-				return core::sinc(x * PI) * core::KaiserWindow(x, alpha, absMinSupport);
+				return sinc(x * PI) * KaiserWindow(x, alpha, absMinSupport);
 			}
 			else if constexpr (derivative == 1)
 			{
 				const auto PIx = hlsl::numbers::pi<double> * x;
-				double f = core::sinc(PIx);
-				double df = hlsl::numbers::pi<double> * core::d_sinc(PIx);
-				double g = core::KaiserWindow(x, alpha, absMinSupport);
-				double dg = core::d_KaiserWindow(x, alpha, absMinSupport);
+				double f = sinc(PIx);
+				double df = hlsl::numbers::pi<double> * d_sinc(PIx);
+				double g = KaiserWindow(x, alpha, absMinSupport);
+				double dg = d_KaiserWindow(x, alpha, absMinSupport);
 				return df * g + f * dg;
 			}
 			else
-				return core::nan<double>();
+				return hlsl::bit_cast<double>(hlsl::numeric_limits<double>::quiet_NaN);
 		}
 		return 0.0;
 	}
 	
 private:
+	// Taylor expansions near zero avoid the division by a vanishing `x`
+	static inline double sinc(const double x)
+	{
+		return std::abs(x)<0.0001 ? (1.0+x*x*(x*x*(1.0/120.0)-1.0/6.0)):(std::sin(x)/x);
+	}
+	static inline double d_sinc(const double x)
+	{
+		return std::abs(x)<0.0001 ? (x*(x*x*(4.0/120.0)-2.0/6.0)):((std::cos(x)-std::sin(x)/x)/x);
+	}
+
+	static inline float KaiserWindow(const float x, const float alpha, const float width)
+	{
+		const float p = x/width;
+		return float(std::cyl_bessel_i(0.0,double(std::sqrt(1.f-p*p)*alpha)))/float(std::cyl_bessel_i(0.0,double(alpha)));
+	}
+	static inline float d_KaiserWindow(const float x, const float alpha, const float width)
+	{
+		const float p = x/width;
+		const float s = std::sqrt(1.f-p*p);
+		const float du = -p*alpha/(width*s);
+		const double u = s*alpha;
+		// I_0' = I_1
+		return du*float(std::cyl_bessel_i(1.0,u))/float(std::cyl_bessel_i(0.0,double(alpha)));
+	}
+
 	// important constant, do not touch, do not tweak
 	static inline constexpr float alpha = 3.f;
 };

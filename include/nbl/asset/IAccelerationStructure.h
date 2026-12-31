@@ -113,7 +113,7 @@ class IBottomLevelAccelerationStructure : public IAccelerationStructure
 				inline bool hasTransform() const
 				{
 					if constexpr (HostTransform)
-						return !core::isnan(transform[0][0]);
+						return !hlsl::isnan(transform[0][0]);
 					else
 						return bool(transform.buffer);
 				}

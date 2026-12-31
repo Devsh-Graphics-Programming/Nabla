@@ -128,7 +128,7 @@ public:
 		const convolution_kernels_t&	kernels,
 		const double					normalizeWeightsTo = 1.0)
 	{
-		const bool shouldNormalize = !core::isnan(normalizeWeightsTo);
+		const bool shouldNormalize = !hlsl::isnan(normalizeWeightsTo);
 
 		const hlsl::uint32_t3 phaseCount = getPhaseCount(inExtent, outExtent, inImageType);
 

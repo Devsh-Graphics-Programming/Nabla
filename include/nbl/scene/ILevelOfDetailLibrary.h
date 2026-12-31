@@ -30,7 +30,7 @@ class ILevelOfDetailLibrary : public virtual core::IReferenceCounted
 			static inline float getFoVDilationFactor(const hlsl::float32_t4x4& proj)
 			{
 				if (proj[3].w!=0.f)
-					return core::nan<float>();
+					return hlsl::bit_cast<float>(hlsl::numeric_limits<float>::quiet_NaN);
 				return abs(proj[0].x*proj[1].y-proj[0].y*proj[1].x)/hlsl::dot(proj[3],proj[3]);
 			}
 		};

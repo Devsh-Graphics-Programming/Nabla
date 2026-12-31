@@ -53,26 +53,26 @@ class CConvolutionWeightFunction1D final : public impl::IWeightFunction1D<typena
 			{
 				// Handle generate cases of constituent function degenerate scaling: https://github.com/Devsh-Graphics-Programming/Nabla/pull/435/files#r1206984286
 				// A 
-				if (core::isinf(m_funcA.getInvStretch()))
+				if (hlsl::isinf(m_funcA.getInvStretch()))
 					retval = m_funcA.energy();
 				else if (hlsl::abs(m_funcA.getInvStretch())<=std::numeric_limits<value_t>::min())
 					retval = m_funcA.weight(0.f);
 				else
 					retval = std::nan("1"); // abuse NaN to indicate `A.m_invStretch` is finite
 				// B
-				if (core::isinf(m_funcB.getInvStretch()))
+				if (hlsl::isinf(m_funcB.getInvStretch()))
 				{
-					if (core::isnan(retval))
+					if (hlsl::isnan(retval))
 						retval = m_funcA.weight(x);
 					retval *= m_funcB.energy();
 				}
 				else if (hlsl::abs(m_funcB.getInvStretch())<=std::numeric_limits<value_t>::min())
 				{
-					if (core::isnan(retval))
+					if (hlsl::isnan(retval))
 						retval = m_funcA.weight(x);
 					retval *= m_funcB.weight(0.f);
 				}
-				else if (core::isnan(retval)) // NaN means scale was finite
+				else if (hlsl::isnan(retval)) // NaN means scale was finite
 					retval = weight_impl(x, sampleCount);
 				else
 					retval *= m_funcB.weight(x);

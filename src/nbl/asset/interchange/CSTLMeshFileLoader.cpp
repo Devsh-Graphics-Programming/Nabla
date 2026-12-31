@@ -13,6 +13,7 @@
 
 #include "nbl/system/ISystem.h"
 #include "nbl/system/IFile.h"
+#include "nbl/builtin/hlsl/shapes/triangle.hlsl"
 
 using namespace nbl;
 using namespace nbl::asset;
@@ -257,9 +258,7 @@ SAssetBundle CSTLMeshFileLoader::loadAsset(system::IFile* _file, const IAssetLoa
 		if (hlsl::all(normals.back() == hlsl::float32_t4(0.f)))
 		{
 			const auto vertex = positions.rbegin();
-			const auto edge1 = hlsl::float32_t3(vertex[1] - vertex[2]);
-			const auto edge2 = hlsl::float32_t3(vertex[0] - vertex[2]);
-			normals.back() = hlsl::float32_t4(hlsl::normalize(hlsl::cross(edge1, edge2)), 0.f);
+			normals.back() = hlsl::float32_t4(hlsl::shapes::util::triangleNormal(hlsl::float32_t3(vertex[2]), hlsl::float32_t3(vertex[1]), hlsl::float32_t3(vertex[0])), 0.f);
 		}
 	} // end while (_file->getPos() < filesize)
 
