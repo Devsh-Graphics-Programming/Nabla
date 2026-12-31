@@ -201,12 +201,12 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 
 					bool is2DAndBelow = state->inImage->getCreationParameters().type == IImage::ET_2D;
 					bool is3DAndBelow = state->inImage->getCreationParameters().type == IImage::ET_3D;
-					const hlsl::uint32_t4 limit(1, is2DAndBelow, is3DAndBelow, 0);
-					const hlsl::uint32_t4 movingExclusiveVector = limit, movingOnYZorXZorXYCheckingVector = limit;
+					const hlsl::uint32_t3 limit(1, is2DAndBelow, is3DAndBelow);
+					const hlsl::uint32_t3 movingExclusiveVector = limit, movingOnYZorXZorXYCheckingVector = limit;
 
 					auto decode = [&](uint32_t readBlockArrayOffset, hlsl::uint32_t4 readBlockPos) -> void
 					{
-						hlsl::uint32_t4 localOutPos = readBlockPos * hlsl::uint32_t4(blockDims,1u) - hlsl::uint32_t4(state->inOffset.x, state->inOffset.y, state->inOffset.z, 0);
+						const auto localOutPos = hlsl::uint32_t3(readBlockPos) * blockDims - hlsl::uint32_t3(state->inOffset.x, state->inOffset.y, state->inOffset.z);
 
 						auto* inDataAdress = inData + readBlockArrayOffset;
 						const void* inSourcePixels[maxPlanes] = { inDataAdress, nullptr, nullptr, nullptr };
@@ -214,7 +214,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 						if constexpr (ExclusiveMode)
 						{
 							auto movedLocalOutPos = localOutPos + movingExclusiveVector;
-							const auto isSatMemorySafe = hlsl::less<hlsl::uint32_t4>{}(movedLocalOutPos, hlsl::uint32_t4(state->extent.width, state->extent.height, state->extent.depth, movedLocalOutPos.w + 1)); // force true on .w
+							const auto isSatMemorySafe = hlsl::less<hlsl::uint32_t3>{}(movedLocalOutPos, hlsl::uint32_t3(state->extent.width, state->extent.height, state->extent.depth));
 
 							if (hlsl::all(isSatMemorySafe))
 							{
@@ -262,7 +262,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 										memset(reinterpret_cast<uint8_t*>(scratchMemory) + offset, 0, scratchTexelByteSize);
 									};
 
-									const auto doesItMoveOnYZorXZorXY = hlsl::less<hlsl::uint32_t3>{}(localCoord,hlsl::uint32_t3(movingOnYZorXZorXYCheckingVector));
+									const auto doesItMoveOnYZorXZorXY = hlsl::less<hlsl::uint32_t3>{}(localCoord,movingOnYZorXZorXYCheckingVector);
 									if (hlsl::any(doesItMoveOnYZorXZorXY))
 										resetSATMemory(localCoord);
 								}
@@ -270,30 +270,29 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 				}
 
 				{
-					auto getScratchPixel = [&](hlsl::int32_t4 readBlockPos) -> decodeType*
+					auto getScratchPixel = [&](hlsl::int32_t3 readBlockPos) -> decodeType*
 					{
-						const size_t scratchOffset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t4(readBlockPos.x, readBlockPos.y, readBlockPos.z, 0u), scratchByteStrides);
+						const size_t scratchOffset = asset::IImage::SBufferCopy::getLocalByteOffset(hlsl::uint32_t4(readBlockPos, 0u), scratchByteStrides);
 						return reinterpret_cast<decodeType*>(reinterpret_cast<uint8_t*>(scratchMemory) + scratchOffset);
 					};
 
-					auto sum = [&](hlsl::int32_t4 readBlockPos) -> void
+					auto sum = [&](hlsl::int32_t3 readBlockPos) -> void
 					{
 						decodeType* current = getScratchPixel(readBlockPos);
 
 						auto areAxisSafe = [&]()
 						{
-							const auto position = hlsl::int32_t4(0u, 0u, 0u, 0u);
+							const auto position = hlsl::int32_t3(0, 0, 0);
 
 							const bool shouldSumX = (state->axesToSum >> 0) & 0x1u;
 							const bool shouldSumY = (state->axesToSum >> 1) & 0x1u;
 							const bool shouldSumZ = (state->axesToSum >> 2) & 0x1u;
 
-							return hlsl::uint32_t4
+							return hlsl::bool3
 							(
 								(readBlockPos.x > position.x) && (shouldSumX),
 								(readBlockPos.y > position.y) && (shouldSumY),
-								(readBlockPos.z > position.z) && (shouldSumZ),
-								(readBlockPos.w > position.w)
+								(readBlockPos.z > position.z) && (shouldSumZ)
 							);
 						};
 
@@ -312,12 +311,12 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 						const auto axisSafe = areAxisSafe();
 
 						if (axisSafe.z)
-							addScratchPixelToCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t4(0, 0, 1, 0)));					// add box x<=current_x && y<=current_y && z<current_z
+							addScratchPixelToCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t3(0, 0, 1)));					// add box x<=current_x && y<=current_y && z<current_z
 						if (axisSafe.y)
 						{
-							addScratchPixelToCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t4(0, 1, 0, 0)));					// add box x<=current_x && y<current_y && z<=current_z
+							addScratchPixelToCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t3(0, 1, 0)));					// add box x<=current_x && y<current_y && z<=current_z
 							if (axisSafe.z)
-								substractScratchPixelFromCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t4(0, 1, 1, 0)));		// remove overlap box x<=current_x && y<current_y && z<current_z
+								substractScratchPixelFromCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t3(0, 1, 1)));		// remove overlap box x<=current_x && y<current_y && z<current_z
 						}
 
 						/*
@@ -327,14 +326,14 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 
 						if (axisSafe.x)
 						{
-							addScratchPixelToCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t4(1, 0, 0, 0)));					 // add box x<current_x && y<=current_y && z<=current_z
+							addScratchPixelToCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t3(1, 0, 0)));					 // add box x<current_x && y<=current_y && z<=current_z
 							if (axisSafe.z)
-								substractScratchPixelFromCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t4(1, 0, 1, 0)));		 // remove overlap box x<current_x && y<=current_y && z<current_z
+								substractScratchPixelFromCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t3(1, 0, 1)));		 // remove overlap box x<current_x && y<=current_y && z<current_z
 							if (axisSafe.y)
 							{
-								substractScratchPixelFromCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t4(1, 1, 0, 0)));		 // remove future overlap box x<current_x && y<current_y && z<=current_z
+								substractScratchPixelFromCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t3(1, 1, 0)));		 // remove future overlap box x<current_x && y<current_y && z<=current_z
 								if (axisSafe.z)
-									addScratchPixelToCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t4(1, 1, 1, 0)));			 // add box x<current_x && y<current_y && z<current_z
+									addScratchPixelToCurrentOne(getScratchPixel(readBlockPos - hlsl::int32_t3(1, 1, 1)));			 // add box x<current_x && y<current_y && z<current_z
 							}
 						}
 
@@ -357,7 +356,7 @@ class CSummedAreaTableImageFilter : public CMatchedSizeInOutImageFilterCommon, p
 						for (auto& z = localCoord[2] = 0u; z < state->extent.depth; ++z)  // TODO: parallelize (will be tough!)
 							for (auto& y = localCoord[1] = 0u; y < state->extent.height; ++y)
 								for (auto& x = localCoord[0] = 0u; x < state->extent.width; ++x)
-									sum(hlsl::int32_t4(x, y, z, 0));
+									sum(hlsl::int32_t3(localCoord));
 					}
 
 					auto normalizeScratch = [&](bool isSignedFormat)
